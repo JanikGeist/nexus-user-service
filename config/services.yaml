@@ -1,23 +1,30 @@
 # yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
 
-# This file is the entry point to configure your own services.
-# Files in the packages/ subdirectory configure your dependencies.
-# See also https://symfony.com/doc/current/service_container/import.html
-
-# Put parameters here that don't need to change on each machine where the app is deployed
-# https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    internal_jwt.issuer: '%env(default::string:INTERNAL_JWT_ISSUER)%'
+    internal_jwt.secret: '%env(string:INTERNAL_JWT_SECRET)%'
+    internal_jwt.leeway: '%env(int:JWT_LEEWAY_SECONDS)%'
+    internal_jwt.allowed_callers: '%env(default::string:ALLOWED_CALLERS)%'
 
 services:
-    # default configuration for services in *this* file
     _defaults:
-        autowire: true      # Automatically injects dependencies in your services.
-        autoconfigure: true # Automatically registers your services as commands, event subscribers, etc.
+        autowire: true
+        autoconfigure: true
 
-    # makes classes in src/ available to be used as services
-    # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: '../src/'
 
-    # add more service definitions when explicit configuration is needed
-    # please note that last definitions always *replace* previous ones
+    # Clock
+    Psr\Clock\ClockInterface: '@App\Security\SystemClock'
+
+    # Security
+    App\Security\ForwardedIdentityAuthenticator: ~
+
+    App\Security\DelegationJwtAuthenticator:
+        arguments:
+            $signingKey: '%internal_jwt.secret%'
+            $issuer: '%internal_jwt.issuer%'
+            $leewaySeconds: '%internal_jwt.leeway%'
+            $allowedCallers: '%internal_jwt.allowed_callers%'
+
+    App\Security\ForwardedIdentityProvider: ~
