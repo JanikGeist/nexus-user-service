@@ -8,6 +8,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 use Symfony\Component\HttpKernel\KernelEvents;
+use Symfony\Component\Security\Core\Exception\AccessDeniedException;
 
 #[AsEventListener(event: KernelEvents::EXCEPTION, priority: 10)]
 final class JsonExceptionListener
@@ -19,6 +20,9 @@ final class JsonExceptionListener
         if ($throwable instanceof HttpExceptionInterface) {
             $status = $throwable->getStatusCode();
             $message = $throwable->getMessage() ?: (Response::$statusTexts[$status] ?? 'Error');
+        } elseif ($throwable instanceof AccessDeniedException) {
+            $status = Response::HTTP_FORBIDDEN;
+            $message = 'Access denied';
         } else {
             $status = Response::HTTP_INTERNAL_SERVER_ERROR;
             $message = 'Internal server error';
