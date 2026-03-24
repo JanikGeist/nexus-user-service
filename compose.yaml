@@ -14,6 +14,7 @@ services:
     volumes:
       - ./:/var/www/html
       - avatar-storage:/var/storage/avatars
+      - ./docker/php/opcache.dev.ini:/usr/local/etc/php/conf.d/opcache-dev.ini:ro
     networks:
       - nexus-net
 
