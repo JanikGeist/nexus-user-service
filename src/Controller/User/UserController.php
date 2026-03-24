@@ -8,6 +8,7 @@ use App\Service\UserService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
 
@@ -40,22 +41,13 @@ final class UserController extends AbstractController
     #[Route('/users/{id}', name: 'nexus_user_get', methods: ['GET'])]
     public function get(string $id): JsonResponse
     {
-        $user = $this->userRepository->find($id);
-        if ($user === null) {
-            return $this->json(['error' => 'not_found'], 404);
-        }
-
-        return $this->json($this->serialize($user));
+        return $this->json($this->serialize($this->findOr404($id)));
     }
 
     #[Route('/users/{id}', name: 'nexus_user_update', methods: ['PUT'])]
     public function update(string $id, Request $request): JsonResponse
     {
-        $user = $this->userRepository->find($id);
-        if ($user === null) {
-            return $this->json(['error' => 'not_found'], 404);
-        }
-
+        $user = $this->findOr404($id);
         $this->userService->updateUser($user, $request->toArray());
 
         return $this->json($this->serialize($user));
@@ -64,14 +56,24 @@ final class UserController extends AbstractController
     #[Route('/users/{id}', name: 'nexus_user_delete', methods: ['DELETE'])]
     public function delete(string $id): JsonResponse
     {
-        $user = $this->userRepository->find($id);
-        if ($user === null) {
-            return $this->json(['error' => 'not_found'], 404);
-        }
-
-        $this->userService->deleteUser($user);
+        $this->userService->deleteUser($this->findOr404($id));
 
         return $this->json(null, 204);
+    }
+
+    private function findOr404(string $id): User
+    {
+        try {
+            $user = $this->userRepository->find($id);
+        } catch (\Throwable) {
+            $user = null;
+        }
+
+        if ($user === null) {
+            throw new NotFoundHttpException(sprintf('User "%s" not found', $id));
+        }
+
+        return $user;
     }
 
     private function serialize(User $user): array
