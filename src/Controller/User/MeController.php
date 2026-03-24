@@ -9,6 +9,7 @@ use App\Service\UserService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
@@ -41,17 +42,28 @@ final class MeController extends AbstractController
     {
         $user = $this->userRepository->findByIdpId($identity->getIdpId());
         if ($user === null) {
-            return $this->json(['error' => 'not_found'], 404);
+            throw new NotFoundHttpException('Authenticated user has no local profile');
         }
 
-        $isJson = str_contains($request->headers->get('Content-Type', ''), 'application/json');
-        $data = $isJson ? $request->toArray() : $request->request->all();
+        $this->userService->selfUpdate($user, $request->toArray(), null);
 
-        $this->userService->selfUpdate(
-            $user,
-            $data,
-            $request->files->get('avatar'),
-        );
+        return $this->json(['user' => $this->serializeUser($user)]);
+    }
+
+    #[Route('/me/avatar', name: 'nexus_user_me_avatar_upload', methods: ['POST'])]
+    public function uploadAvatar(#[CurrentUser] ForwardedIdentity $identity, Request $request): JsonResponse
+    {
+        $user = $this->userRepository->findByIdpId($identity->getIdpId());
+        if ($user === null) {
+            throw new NotFoundHttpException('Authenticated user has no local profile');
+        }
+
+        $avatar = $request->files->get('avatar');
+        if ($avatar === null) {
+            throw new \Symfony\Component\HttpKernel\Exception\BadRequestHttpException('No avatar file provided');
+        }
+
+        $this->userService->handleAvatarUpload($user, $avatar);
 
         return $this->json(['user' => $this->serializeUser($user)]);
     }
