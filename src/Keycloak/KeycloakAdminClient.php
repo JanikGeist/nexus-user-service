@@ -5,6 +5,9 @@ namespace App\Keycloak;
 use App\Contract\IdpCreateUserRequest;
 use App\Contract\IdpUpdateUserRequest;
 use App\Contract\IdentityProviderInterface;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
 final class KeycloakAdminClient implements IdentityProviderInterface
@@ -36,11 +39,13 @@ final class KeycloakAdminClient implements IdentityProviderInterface
             ],
         ]);
 
+        if ($response->getStatusCode() === 409) {
+            throw new ConflictHttpException('A user with that username or email already exists');
+        }
         if ($response->getStatusCode() !== 201) {
-            throw new \RuntimeException(sprintf(
-                'Keycloak user creation failed with status %d: %s',
+            throw new HttpException(502, sprintf(
+                'Identity provider rejected user creation (status %d)',
                 $response->getStatusCode(),
-                $response->getContent(false),
             ));
         }
 
@@ -48,7 +53,7 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         $keycloakId = basename(parse_url($location, PHP_URL_PATH));
 
         if ($keycloakId === '' || $keycloakId === false) {
-            throw new \RuntimeException('Keycloak did not return a user Location header');
+            throw new HttpException(502, 'Identity provider did not return a user location');
         }
 
         $this->setTemporaryPassword($keycloakId, $request->temporaryPassword);
@@ -77,10 +82,9 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         ]);
 
         if ($response->getStatusCode() !== 204) {
-            throw new \RuntimeException(sprintf(
-                'Keycloak user update failed with status %d: %s',
+            throw new HttpException(502, sprintf(
+                'Identity provider rejected user update (status %d)',
                 $response->getStatusCode(),
-                $response->getContent(false),
             ));
         }
     }
@@ -94,10 +98,9 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         ]);
 
         if ($response->getStatusCode() !== 204) {
-            throw new \RuntimeException(sprintf(
-                'Keycloak user deletion failed with status %d: %s',
+            throw new HttpException(502, sprintf(
+                'Identity provider rejected user deletion (status %d)',
                 $response->getStatusCode(),
-                $response->getContent(false),
             ));
         }
     }
@@ -138,10 +141,9 @@ final class KeycloakAdminClient implements IdentityProviderInterface
                 'json' => $toRemove,
             ]);
             if (!in_array($response->getStatusCode(), [200, 204], true)) {
-                throw new \RuntimeException(sprintf(
-                    'Keycloak role removal failed with status %d: %s',
+                throw new HttpException(502, sprintf(
+                    'Identity provider rejected role removal (status %d)',
                     $response->getStatusCode(),
-                    $response->getContent(false),
                 ));
             }
         }
@@ -152,10 +154,9 @@ final class KeycloakAdminClient implements IdentityProviderInterface
                 'json' => $toAdd,
             ]);
             if (!in_array($response->getStatusCode(), [200, 204], true)) {
-                throw new \RuntimeException(sprintf(
-                    'Keycloak role assignment failed with status %d: %s',
+                throw new HttpException(502, sprintf(
+                    'Identity provider rejected role assignment (status %d)',
                     $response->getStatusCode(),
-                    $response->getContent(false),
                 ));
             }
         }
@@ -197,10 +198,9 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         );
 
         if ($response->getStatusCode() !== 204) {
-            throw new \RuntimeException(sprintf(
-                'Keycloak set password failed with status %d: %s',
+            throw new HttpException(502, sprintf(
+                'Identity provider rejected password assignment (status %d)',
                 $response->getStatusCode(),
-                $response->getContent(false),
             ));
         }
     }
@@ -221,10 +221,7 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         ]);
 
         if ($response->getStatusCode() !== 200) {
-            throw new \RuntimeException(sprintf(
-                'Keycloak token request failed with status %d',
-                $response->getStatusCode(),
-            ));
+            throw new ServiceUnavailableHttpException(null, 'Identity provider is unavailable');
         }
 
         $data = $response->toArray();

@@ -6,6 +6,9 @@ use App\Contract\IdpCreateUserRequest;
 use App\Contract\IdpUpdateUserRequest;
 use App\Keycloak\KeycloakAdminClient;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
 
@@ -63,8 +66,8 @@ final class KeycloakAdminClientTest extends TestCase
         $http = $this->createStub(HttpClientInterface::class);
         $http->method('request')->willReturnOnConsecutiveCalls($this->makeTokenResponse(), $createResponse);
 
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessageMatches('/409/');
+        $this->expectException(ConflictHttpException::class);
+        $this->expectExceptionMessageMatches('/already exists/i');
 
         $this->makeClient($http)->createUser(new IdpCreateUserRequest('bob', 'bob@test.com', 'Temp123!'));
     }
@@ -93,7 +96,7 @@ final class KeycloakAdminClientTest extends TestCase
         $http = $this->createStub(HttpClientInterface::class);
         $http->method('request')->willReturnOnConsecutiveCalls($this->makeTokenResponse(), $updateResponse);
 
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(HttpException::class);
 
         $this->makeClient($http)->updateUser('bad-id', new IdpUpdateUserRequest(email: 'x@test.com'));
     }
@@ -119,7 +122,7 @@ final class KeycloakAdminClientTest extends TestCase
         $http = $this->createStub(HttpClientInterface::class);
         $http->method('request')->willReturnOnConsecutiveCalls($this->makeTokenResponse(), $deleteResponse);
 
-        $this->expectException(\RuntimeException::class);
+        $this->expectException(HttpException::class);
 
         $this->makeClient($http)->deleteUser('bad-id');
     }
@@ -132,8 +135,8 @@ final class KeycloakAdminClientTest extends TestCase
         $http = $this->createStub(HttpClientInterface::class);
         $http->method('request')->willReturn($tokenResponse);
 
-        $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessageMatches('/token request failed/i');
+        $this->expectException(ServiceUnavailableHttpException::class);
+        $this->expectExceptionMessageMatches('/unavailable/i');
 
         $this->makeClient($http)->deleteUser('any-id');
     }

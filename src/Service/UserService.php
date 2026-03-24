@@ -9,6 +9,8 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 final class UserService
 {
@@ -25,7 +27,7 @@ final class UserService
     {
         foreach (['username', 'email', 'password'] as $required) {
             if (empty($data[$required])) {
-                throw new \InvalidArgumentException(sprintf('Field "%s" is required', $required));
+                throw new BadRequestHttpException(sprintf('Field "%s" is required', $required));
             }
         }
 
@@ -111,7 +113,7 @@ final class UserService
     {
         $mimeType = $file->getMimeType();
         if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true)) {
-            throw new \InvalidArgumentException(sprintf(
+            throw new UnprocessableEntityHttpException(sprintf(
                 'Invalid avatar type "%s". Allowed: jpeg, png, gif, webp',
                 $mimeType,
             ));

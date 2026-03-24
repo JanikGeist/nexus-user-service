@@ -44,15 +44,11 @@ final class MeController extends AbstractController
             return $this->json(['error' => 'not_found'], 404);
         }
 
-        try {
-            $this->userService->selfUpdate(
-                $user,
-                $request->request->all(),
-                $request->files->get('avatar'),
-            );
-        } catch (\InvalidArgumentException $e) {
-            return $this->json(['error' => $e->getMessage()], 400);
-        }
+        $this->userService->selfUpdate(
+            $user,
+            $request->request->all(),
+            $request->files->get('avatar'),
+        );
 
         return $this->json(['user' => $this->serializeUser($user)]);
     }

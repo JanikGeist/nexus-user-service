@@ -32,11 +32,7 @@ final class UserController extends AbstractController
     #[Route('/users', name: 'nexus_user_create', methods: ['POST'])]
     public function create(Request $request): JsonResponse
     {
-        try {
-            $user = $this->userService->createUser($request->toArray());
-        } catch (\InvalidArgumentException $e) {
-            return $this->json(['error' => $e->getMessage()], 400);
-        }
+        $user = $this->userService->createUser($request->toArray());
 
         return $this->json($this->serialize($user), 201);
     }
@@ -60,11 +56,7 @@ final class UserController extends AbstractController
             return $this->json(['error' => 'not_found'], 404);
         }
 
-        try {
-            $this->userService->updateUser($user, $request->toArray());
-        } catch (\InvalidArgumentException $e) {
-            return $this->json(['error' => $e->getMessage()], 400);
-        }
+        $this->userService->updateUser($user, $request->toArray());
 
         return $this->json($this->serialize($user));
     }
@@ -77,11 +69,7 @@ final class UserController extends AbstractController
             return $this->json(['error' => 'not_found'], 404);
         }
 
-        try {
-            $this->userService->deleteUser($user);
-        } catch (\RuntimeException $e) {
-            return $this->json(['error' => $e->getMessage()], 502);
-        }
+        $this->userService->deleteUser($user);
 
         return $this->json(null, 204);
     }

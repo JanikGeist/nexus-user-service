@@ -11,6 +11,8 @@ use App\Service\UserService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 final class UserServiceTest extends TestCase
 {
@@ -63,7 +65,7 @@ final class UserServiceTest extends TestCase
         $idp = $this->createMock(IdentityProviderInterface::class);
         $idp->expects(self::never())->method('createUser');
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(BadRequestHttpException::class);
 
         $this->makeService($idp)->createUser(['username' => 'bob', 'email' => 'bob@test.com']);
     }
@@ -199,7 +201,7 @@ final class UserServiceTest extends TestCase
         $file = $this->createStub(UploadedFile::class);
         $file->method('getMimeType')->willReturn('application/pdf');
 
-        $this->expectException(\InvalidArgumentException::class);
+        $this->expectException(UnprocessableEntityHttpException::class);
         $this->expectExceptionMessageMatches('/Invalid avatar type/');
 
         $this->makeService()->handleAvatarUpload($user, $file);
