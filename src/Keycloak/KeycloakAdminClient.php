@@ -170,6 +170,15 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         }
     }
 
+    public function listRoles(): array
+    {
+        $all = $this->fetchRealmRoles();
+        return array_values(array_filter(
+            $all,
+            fn (array $r) => str_starts_with($r['name'], 'ROLE_'),
+        ));
+    }
+
     private function fetchRealmRoles(): array
     {
         $response = $this->httpClient->request('GET', $this->adminUrl('/roles'), [

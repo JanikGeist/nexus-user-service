@@ -27,4 +27,11 @@ interface IdentityProviderInterface
      * @param string[] $roleNames e.g. ['ROLE_USER', 'ROLE_ADMIN']
      */
     public function syncRoles(string $idpId, array $roleNames): void;
+
+    /**
+     * List all application roles (ROLE_* prefix) defined in the identity provider.
+     *
+     * @return array<array{id: string, name: string, description: string|null}>
+     */
+    public function listRoles(): array;
 }
