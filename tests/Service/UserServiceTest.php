@@ -106,6 +106,38 @@ final class UserServiceTest extends TestCase
         $this->makeService($idp, $em)->deleteUser($user);
     }
 
+    public function testUpdateUserRejectsInvalidAgeType(): void
+    {
+        $this->expectException(BadRequestHttpException::class);
+        $this->expectExceptionMessageMatches('/age/');
+
+        $this->makeService()->updateUser($this->makeUser(), ['age' => 'vce']);
+    }
+
+    public function testUpdateUserRejectsNegativeAge(): void
+    {
+        $this->expectException(BadRequestHttpException::class);
+        $this->expectExceptionMessageMatches('/age/');
+
+        $this->makeService()->updateUser($this->makeUser(), ['age' => -1]);
+    }
+
+    public function testUpdateUserRejectsInvalidEmail(): void
+    {
+        $this->expectException(BadRequestHttpException::class);
+        $this->expectExceptionMessageMatches('/email/');
+
+        $this->makeService()->updateUser($this->makeUser(), ['email' => 'not-an-email']);
+    }
+
+    public function testUpdateUserRejectsNonStringFirstName(): void
+    {
+        $this->expectException(BadRequestHttpException::class);
+        $this->expectExceptionMessageMatches('/first_name/');
+
+        $this->makeService()->updateUser($this->makeUser(), ['first_name' => 123]);
+    }
+
     public function testUpdateUserWithRolesCallsSyncRoles(): void
     {
         $user = $this->makeUser()->setRoles(['ROLE_USER']);

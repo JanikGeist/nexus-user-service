@@ -31,6 +31,8 @@ final class UserService
             }
         }
 
+        $this->validateFields($data);
+
         $idpId = $this->idp->createUser(new IdpCreateUserRequest(
             username: $data['username'],
             email: $data['email'],
@@ -46,7 +48,7 @@ final class UserService
             ->setRoles($data['roles'] ?? [])
             ->setFirstName($data['first_name'] ?? null)
             ->setLastName($data['last_name'] ?? null)
-            ->setAge(isset($data['age']) ? (int) $data['age'] : null);
+            ->setAge(isset($data['age']) ? $data['age'] : null);
 
         $this->entityManager->persist($user);
         $this->entityManager->flush();
@@ -56,6 +58,8 @@ final class UserService
 
     public function updateUser(User $user, array $data): void
     {
+        $this->validateFields($data);
+
         $idpEmail = null;
         $idpFirstName = null;
         $idpLastName = null;
@@ -76,7 +80,7 @@ final class UserService
             $idpLastName = $data['last_name'];
         }
         if (array_key_exists('age', $data)) {
-            $user->setAge($data['age'] !== null ? (int) $data['age'] : null);
+            $user->setAge($data['age']);
         }
         $rolesChanged = false;
         if (isset($data['roles']) && is_array($data['roles'])) {
@@ -107,6 +111,25 @@ final class UserService
 
         $user->setUpdatedAt(new \DateTimeImmutable());
         $this->entityManager->flush();
+    }
+
+    private function validateFields(array $data): void
+    {
+        if (isset($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL) === false) {
+            throw new BadRequestHttpException('Field "email" must be a valid email address');
+        }
+
+        foreach (['first_name', 'last_name', 'username', 'password'] as $field) {
+            if (array_key_exists($field, $data) && $data[$field] !== null && !is_string($data[$field])) {
+                throw new BadRequestHttpException(sprintf('Field "%s" must be a string', $field));
+            }
+        }
+
+        if (array_key_exists('age', $data) && $data['age'] !== null) {
+            if (!is_int($data['age']) || $data['age'] < 0) {
+                throw new BadRequestHttpException('Field "age" must be a non-negative integer');
+            }
+        }
     }
 
     public function deleteUser(User $user): void
