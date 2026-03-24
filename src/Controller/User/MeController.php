@@ -44,9 +44,12 @@ final class MeController extends AbstractController
             return $this->json(['error' => 'not_found'], 404);
         }
 
+        $isJson = str_contains($request->headers->get('Content-Type', ''), 'application/json');
+        $data = $isJson ? $request->toArray() : $request->request->all();
+
         $this->userService->selfUpdate(
             $user,
-            $request->request->all(),
+            $data,
             $request->files->get('avatar'),
         );
 
