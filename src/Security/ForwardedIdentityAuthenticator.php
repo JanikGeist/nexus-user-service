@@ -11,13 +11,14 @@ use Symfony\Component\Security\Http\Authenticator\AbstractAuthenticator;
 use Symfony\Component\Security\Http\Authenticator\Passport\Badge\UserBadge;
 use Symfony\Component\Security\Http\Authenticator\Passport\Passport;
 use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPassport;
+use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 
 /**
  * Authenticates requests using X-User-* headers injected by the Traefik JWT plugin.
  * These headers are guaranteed to be present on protected routes (Traefik strips
  * any externally-supplied X-User-* headers before injecting validated ones).
  */
-final class ForwardedIdentityAuthenticator extends AbstractAuthenticator
+final class ForwardedIdentityAuthenticator extends AbstractAuthenticator implements AuthenticationEntryPointInterface
 {
     public function supports(Request $request): ?bool
     {
@@ -35,7 +36,7 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator
             throw new AuthenticationException('Missing X-User-Id header');
         }
 
-        $roles = $rolesHeader !== '' ? array_map('trim', explode(',', $rolesHeader)) : [];
+        $roles = $this->parseRoles($rolesHeader);
 
         $identity = new ForwardedIdentity($idpId, $username, $email, $roles);
 
@@ -54,6 +55,43 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator
     {
         return new JsonResponse(
             ['error' => 'unauthorized', 'message' => $exception->getMessage()],
+            Response::HTTP_UNAUTHORIZED,
+        );
+    }
+
+    /**
+     * Parses the X-User-Roles header which may arrive in different formats:
+     * - Go fmt.Sprint of a slice: "[ROLE_ADMIN ROLE_USER]"
+     * - JSON array: '["ROLE_ADMIN","ROLE_USER"]'
+     * - Comma-separated: "ROLE_ADMIN,ROLE_USER"
+     */
+    private function parseRoles(string $header): array
+    {
+        $header = trim($header);
+        if ($header === '' || $header === '[]') {
+            return [];
+        }
+
+        // Try JSON first
+        $decoded = json_decode($header, true);
+        if (is_array($decoded)) {
+            return array_filter(array_map('trim', $decoded));
+        }
+
+        // Go fmt.Sprint format: "[ROLE_ADMIN ROLE_USER]"
+        if (str_starts_with($header, '[') && str_ends_with($header, ']')) {
+            $inner = substr($header, 1, -1);
+            return array_filter(array_map('trim', preg_split('/[\s,]+/', $inner)));
+        }
+
+        // Comma-separated
+        return array_filter(array_map('trim', explode(',', $header)));
+    }
+
+    public function start(Request $request, ?AuthenticationException $authException = null): Response
+    {
+        return new JsonResponse(
+            ['error' => 'unauthorized', 'message' => 'Authentication required'],
             Response::HTTP_UNAUTHORIZED,
         );
     }

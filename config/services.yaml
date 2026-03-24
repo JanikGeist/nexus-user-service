@@ -4,7 +4,7 @@ parameters:
     internal_jwt.issuer: '%env(default::string:INTERNAL_JWT_ISSUER)%'
     internal_jwt.secret: '%env(string:INTERNAL_JWT_SECRET)%'
     internal_jwt.leeway: '%env(int:JWT_LEEWAY_SECONDS)%'
-    internal_jwt.allowed_callers: '%env(default::string:ALLOWED_CALLERS)%'
+    internal_jwt.allowed_callers: '%env(string:ALLOWED_CALLERS)%'
 
 services:
     _defaults:
