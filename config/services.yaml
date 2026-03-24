@@ -5,6 +5,7 @@ parameters:
     internal_jwt.secret: '%env(string:INTERNAL_JWT_SECRET)%'
     internal_jwt.leeway: '%env(int:JWT_LEEWAY_SECONDS)%'
     internal_jwt.allowed_callers: '%env(string:ALLOWED_CALLERS)%'
+    avatar.storage_path: '%env(string:AVATAR_STORAGE_PATH)%'
 
 services:
     _defaults:
@@ -28,3 +29,22 @@ services:
             $allowedCallers: '%internal_jwt.allowed_callers%'
 
     App\Security\ForwardedIdentityProvider: ~
+
+    # IdP
+    App\Contract\IdentityProviderInterface:
+        alias: App\Keycloak\KeycloakAdminClient
+
+    App\Keycloak\KeycloakAdminClient:
+        arguments:
+            $baseUrl: '%env(string:KEYCLOAK_BASE_URL)%'
+            $realm: '%env(string:KEYCLOAK_REALM)%'
+            $clientId: '%env(string:KEYCLOAK_ADMIN_CLIENT_ID)%'
+            $clientSecret: '%env(string:KEYCLOAK_ADMIN_CLIENT_SECRET)%'
+
+    App\Service\UserService:
+        arguments:
+            $avatarStoragePath: '%avatar.storage_path%'
+
+    App\Controller\User\AvatarController:
+        arguments:
+            $avatarStoragePath: '%avatar.storage_path%'

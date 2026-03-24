@@ -4,7 +4,7 @@ namespace App\Controller\User;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
-use Doctrine\ORM\EntityManagerInterface;
+use App\Service\UserService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -16,7 +16,7 @@ final class UserController extends AbstractController
 {
     public function __construct(
         private UserRepository $userRepository,
-        private EntityManagerInterface $entityManager,
+        private UserService $userService,
     ) {}
 
     #[Route('/users', name: 'nexus_user_list', methods: ['GET'])]
@@ -27,6 +27,18 @@ final class UserController extends AbstractController
         return $this->json([
             'users' => array_map(fn (User $u) => $this->serialize($u), $users),
         ]);
+    }
+
+    #[Route('/users', name: 'nexus_user_create', methods: ['POST'])]
+    public function create(Request $request): JsonResponse
+    {
+        try {
+            $user = $this->userService->createUser($request->toArray());
+        } catch (\InvalidArgumentException $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
+        }
+
+        return $this->json($this->serialize($user), 201);
     }
 
     #[Route('/users/{id}', name: 'nexus_user_get', methods: ['GET'])]
@@ -48,22 +60,30 @@ final class UserController extends AbstractController
             return $this->json(['error' => 'not_found'], 404);
         }
 
-        $data = $request->toArray();
-
-        if (isset($data['email'])) {
-            $user->setEmail($data['email']);
+        try {
+            $this->userService->updateUser($user, $request->toArray());
+        } catch (\InvalidArgumentException $e) {
+            return $this->json(['error' => $e->getMessage()], 400);
         }
-        if (isset($data['username'])) {
-            $user->setUsername($data['username']);
-        }
-        if (isset($data['roles']) && is_array($data['roles'])) {
-            $user->setRoles($data['roles']);
-        }
-
-        $user->setUpdatedAt(new \DateTimeImmutable());
-        $this->entityManager->flush();
 
         return $this->json($this->serialize($user));
+    }
+
+    #[Route('/users/{id}', name: 'nexus_user_delete', methods: ['DELETE'])]
+    public function delete(string $id): JsonResponse
+    {
+        $user = $this->userRepository->find($id);
+        if ($user === null) {
+            return $this->json(['error' => 'not_found'], 404);
+        }
+
+        try {
+            $this->userService->deleteUser($user);
+        } catch (\RuntimeException $e) {
+            return $this->json(['error' => $e->getMessage()], 502);
+        }
+
+        return $this->json(null, 204);
     }
 
     private function serialize(User $user): array
@@ -73,6 +93,12 @@ final class UserController extends AbstractController
             'idp_id' => $user->getIdpId(),
             'email' => $user->getEmail(),
             'username' => $user->getUsername(),
+            'first_name' => $user->getFirstName(),
+            'last_name' => $user->getLastName(),
+            'age' => $user->getAge(),
+            'avatar_url' => $user->getProfilePicture() !== null
+                ? '/users/' . $user->getId() . '/avatar'
+                : null,
             'roles' => $user->getRoles(),
             'created_at' => $user->getCreatedAt()->format(\DateTimeInterface::ATOM),
             'updated_at' => $user->getUpdatedAt()->format(\DateTimeInterface::ATOM),

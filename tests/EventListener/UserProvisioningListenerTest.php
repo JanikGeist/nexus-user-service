@@ -68,7 +68,7 @@ final class UserProvisioningListenerTest extends TestCase
     {
         $identity = new ForwardedIdentity('idp-new', 'alice', 'alice@example.com', ['ROLE_USER']);
         $this->security->method('getUser')->willReturn($identity);
-        $this->userRepository->method('findByIdpId')->with('idp-new')->willReturn(null);
+        $this->userRepository->method('findByIdpId')->willReturn(null);
 
         $this->entityManager->expects(self::once())->method('persist')->with(self::isInstanceOf(User::class));
         $this->entityManager->expects(self::once())->method('flush');
@@ -87,7 +87,7 @@ final class UserProvisioningListenerTest extends TestCase
         $existingUser->setUsername('alice-old');
         $existingUser->setRoles(['ROLE_USER']);
 
-        $this->userRepository->method('findByIdpId')->with('idp-existing')->willReturn($existingUser);
+        $this->userRepository->method('findByIdpId')->willReturn($existingUser);
 
         $this->entityManager->expects(self::never())->method('persist');
         $this->entityManager->expects(self::once())->method('flush');

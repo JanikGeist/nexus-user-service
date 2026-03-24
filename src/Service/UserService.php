@@ -1,0 +1,140 @@
+<?php
+
+namespace App\Service;
+
+use App\Contract\IdpCreateUserRequest;
+use App\Contract\IdpUpdateUserRequest;
+use App\Contract\IdentityProviderInterface;
+use App\Entity\User;
+use App\Repository\UserRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\File\UploadedFile;
+
+final class UserService
+{
+    private const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
+
+    public function __construct(
+        private UserRepository $userRepository,
+        private EntityManagerInterface $entityManager,
+        private IdentityProviderInterface $idp,
+        private string $avatarStoragePath,
+    ) {}
+
+    public function createUser(array $data): User
+    {
+        foreach (['username', 'email', 'password'] as $required) {
+            if (empty($data[$required])) {
+                throw new \InvalidArgumentException(sprintf('Field "%s" is required', $required));
+            }
+        }
+
+        $idpId = $this->idp->createUser(new IdpCreateUserRequest(
+            username: $data['username'],
+            email: $data['email'],
+            temporaryPassword: $data['password'],
+            firstName: $data['first_name'] ?? null,
+            lastName: $data['last_name'] ?? null,
+        ));
+
+        $user = (new User())
+            ->setIdpId($idpId)
+            ->setEmail($data['email'])
+            ->setUsername($data['username'])
+            ->setRoles($data['roles'] ?? [])
+            ->setFirstName($data['first_name'] ?? null)
+            ->setLastName($data['last_name'] ?? null)
+            ->setAge(isset($data['age']) ? (int) $data['age'] : null);
+
+        $this->entityManager->persist($user);
+        $this->entityManager->flush();
+
+        return $user;
+    }
+
+    public function updateUser(User $user, array $data): void
+    {
+        $idpEmail = null;
+        $idpFirstName = null;
+        $idpLastName = null;
+
+        if (isset($data['email']) && $data['email'] !== $user->getEmail()) {
+            $user->setEmail($data['email']);
+            $idpEmail = $data['email'];
+        }
+        if (isset($data['username'])) {
+            $user->setUsername($data['username']);
+        }
+        if (array_key_exists('first_name', $data) && $data['first_name'] !== $user->getFirstName()) {
+            $user->setFirstName($data['first_name']);
+            $idpFirstName = $data['first_name'];
+        }
+        if (array_key_exists('last_name', $data) && $data['last_name'] !== $user->getLastName()) {
+            $user->setLastName($data['last_name']);
+            $idpLastName = $data['last_name'];
+        }
+        if (array_key_exists('age', $data)) {
+            $user->setAge($data['age'] !== null ? (int) $data['age'] : null);
+        }
+        if (isset($data['roles']) && is_array($data['roles'])) {
+            $user->setRoles($data['roles']);
+        }
+
+        $idpRequest = new IdpUpdateUserRequest(
+            email: $idpEmail,
+            firstName: $idpFirstName,
+            lastName: $idpLastName,
+        );
+
+        if (!$idpRequest->isEmpty()) {
+            $this->idp->updateUser($user->getIdpId(), $idpRequest);
+        }
+
+        $user->setUpdatedAt(new \DateTimeImmutable());
+        $this->entityManager->flush();
+    }
+
+    public function deleteUser(User $user): void
+    {
+        $this->idp->deleteUser($user->getIdpId());
+        $this->entityManager->remove($user);
+        $this->entityManager->flush();
+    }
+
+    public function handleAvatarUpload(User $user, UploadedFile $file): void
+    {
+        $mimeType = $file->getMimeType();
+        if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true)) {
+            throw new \InvalidArgumentException(sprintf(
+                'Invalid avatar type "%s". Allowed: jpeg, png, gif, webp',
+                $mimeType,
+            ));
+        }
+
+        $extension = $file->guessExtension() ?? 'jpg';
+        $filename = $user->getId() . '.' . $extension;
+
+        if (!is_dir($this->avatarStoragePath)) {
+            mkdir($this->avatarStoragePath, 0755, true);
+        }
+
+        $file->move($this->avatarStoragePath, $filename);
+        $user->setProfilePicture($filename);
+        $user->setUpdatedAt(new \DateTimeImmutable());
+        $this->entityManager->flush();
+    }
+
+    public function selfUpdate(User $user, array $data, ?UploadedFile $avatar): void
+    {
+        $allowed = ['email', 'first_name', 'last_name', 'age'];
+        $filtered = array_intersect_key($data, array_flip($allowed));
+
+        if (!empty($filtered)) {
+            $this->updateUser($user, $filtered);
+        }
+
+        if ($avatar !== null) {
+            $this->handleAvatarUpload($user, $avatar);
+        }
+    }
+}

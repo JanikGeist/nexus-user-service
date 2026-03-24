@@ -43,4 +43,37 @@ final class UserTest extends TestCase
 
         self::assertSame($newTime, $user->getUpdatedAt());
     }
+
+    public function testProfileFieldsAreNullByDefault(): void
+    {
+        $user = new User();
+
+        self::assertNull($user->getFirstName());
+        self::assertNull($user->getLastName());
+        self::assertNull($user->getAge());
+        self::assertNull($user->getProfilePicture());
+    }
+
+    public function testProfileFieldSettersAndGetters(): void
+    {
+        $user = new User();
+        $user->setFirstName('Alice');
+        $user->setLastName('Smith');
+        $user->setAge(30);
+        $user->setProfilePicture('abc123.jpg');
+
+        self::assertSame('Alice', $user->getFirstName());
+        self::assertSame('Smith', $user->getLastName());
+        self::assertSame(30, $user->getAge());
+        self::assertSame('abc123.jpg', $user->getProfilePicture());
+    }
+
+    public function testProfileFieldsAcceptNull(): void
+    {
+        $user = new User();
+        $user->setFirstName('Alice');
+        $user->setFirstName(null);
+
+        self::assertNull($user->getFirstName());
+    }
 }
