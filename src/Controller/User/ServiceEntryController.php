@@ -19,18 +19,23 @@ final class ServiceEntryController extends AbstractController
     ) {}
 
     /**
-     * Public listing — returns slug + label only, min_role omitted.
+     * Returns slug + label for regular users, full details for admins.
      */
     #[Route('/service-entries', name: 'nexus_service_entries_list', methods: ['GET'])]
     public function list(): JsonResponse
     {
         $entries = $this->serviceEntryRepository->findBy([], ['label' => 'ASC']);
 
+        $isAdmin = $this->isGranted('ROLE_ADMIN');
+
         return $this->json([
-            'service_entries' => array_map(fn (ServiceEntry $e) => [
-                'slug' => $e->getSlug(),
-                'label' => $e->getLabel(),
-            ], $entries),
+            'service_entries' => array_map(
+                fn (ServiceEntry $e) => $isAdmin ? $this->serializeFull($e) : [
+                    'slug' => $e->getSlug(),
+                    'label' => $e->getLabel(),
+                ],
+                $entries,
+            ),
         ]);
     }
 
