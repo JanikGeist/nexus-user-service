@@ -2,7 +2,6 @@
 
 namespace App\Tests\Security;
 
-use App\Repository\UserRepository;
 use App\Security\ForwardedIdentity;
 use App\Security\ForwardedIdentityAuthenticator;
 use PHPUnit\Framework\TestCase;
@@ -15,10 +14,7 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
 
     protected function setUp(): void
     {
-        // Stub returns null by default — simulates user not in local DB, falls back to JWT roles
-        $this->authenticator = new ForwardedIdentityAuthenticator(
-            $this->createStub(UserRepository::class),
-        );
+        $this->authenticator = new ForwardedIdentityAuthenticator();
     }
 
     public function testSupportsRequestWithUserIdHeader(): void
@@ -93,25 +89,6 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
         $token = $this->createStub(\Symfony\Component\Security\Core\Authentication\Token\TokenInterface::class);
 
         self::assertNull($this->authenticator->onAuthenticationSuccess($request, $token, 'main'));
-    }
-
-    public function testDbRolesOverrideJwtRolesWhenUserExists(): void
-    {
-        $localUser = (new \App\Entity\User())->setRoles(['ROLE_USER']);
-
-        $repo = $this->createStub(UserRepository::class);
-        $repo->method('findByIdpId')->willReturn($localUser);
-
-        $authenticator = new ForwardedIdentityAuthenticator($repo);
-
-        $request = new Request();
-        $request->headers->set('X-User-Id', 'idp-1');
-        $request->headers->set('X-User-Roles', '["ROLE_USER","ROLE_ADMIN"]'); // JWT claims admin
-
-        $user = $authenticator->authenticate($request)->getUser();
-
-        // DB says ROLE_USER only — JWT ROLE_ADMIN must be ignored
-        self::assertSame(['ROLE_USER'], $user->getRoles());
     }
 
     public function testSystemRolesAreFilteredOut(): void

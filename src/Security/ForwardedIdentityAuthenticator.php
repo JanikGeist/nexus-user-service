@@ -2,7 +2,6 @@
 
 namespace App\Security;
 
-use App\Repository\UserRepository;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -19,14 +18,9 @@ use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface
  * These headers are guaranteed to be present on protected routes (Traefik strips
  * any externally-supplied X-User-* headers before injecting validated ones).
  *
- * Roles are loaded from the local DB when the user exists there, so that admin
- * role changes take effect immediately without requiring a re-login.
- * Falls back to JWT-injected roles for users not yet in the local DB.
  */
 final class ForwardedIdentityAuthenticator extends AbstractAuthenticator implements AuthenticationEntryPointInterface
 {
-    public function __construct(private UserRepository $userRepository) {}
-
     public function supports(Request $request): ?bool
     {
         return $request->headers->has('X-User-Id');
@@ -43,12 +37,7 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
             throw new AuthenticationException('Missing X-User-Id header');
         }
 
-        $jwtRoles = $this->parseRoles($rolesHeader);
-
-        // Use DB roles if the user exists locally — they are authoritative.
-        // Falls back to JWT roles for users not yet provisioned via the admin API.
-        $localUser = $this->userRepository->findByIdpId($idpId);
-        $roles = $localUser !== null ? $localUser->getRoles() : $jwtRoles;
+        $roles = $this->parseRoles($rolesHeader);
 
         $identity = new ForwardedIdentity($idpId, $username, $email, $roles);
 
