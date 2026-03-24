@@ -119,6 +119,19 @@ final class UserServiceTest extends TestCase
         $this->makeService($idp)->updateUser($user, ['roles' => ['ROLE_USER', 'ROLE_ADMIN']]);
     }
 
+    public function testUpdateUserRejectsInvalidRolePrefix(): void
+    {
+        $user = $this->makeUser();
+
+        $idp = $this->createMock(IdentityProviderInterface::class);
+        $idp->expects(self::never())->method('syncRoles');
+
+        $this->expectException(BadRequestHttpException::class);
+        $this->expectExceptionMessageMatches('/SOME_NEW_ROLE/');
+
+        $this->makeService($idp)->updateUser($user, ['roles' => ['ROLE_USER', 'SOME_NEW_ROLE']]);
+    }
+
     public function testUpdateUserWithoutRoleChangeDoesNotCallSyncRoles(): void
     {
         $user = $this->makeUser()->setAge(25);

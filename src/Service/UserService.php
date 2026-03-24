@@ -80,6 +80,13 @@ final class UserService
         }
         $rolesChanged = false;
         if (isset($data['roles']) && is_array($data['roles'])) {
+            $invalid = array_filter($data['roles'], fn (string $r) => !str_starts_with($r, 'ROLE_'));
+            if (!empty($invalid)) {
+                throw new BadRequestHttpException(sprintf(
+                    'Invalid role(s): "%s". All roles must start with ROLE_',
+                    implode('", "', $invalid),
+                ));
+            }
             $user->setRoles($data['roles']);
             $rolesChanged = true;
         }
