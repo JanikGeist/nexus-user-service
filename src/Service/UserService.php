@@ -76,8 +76,10 @@ final class UserService
         if (array_key_exists('age', $data)) {
             $user->setAge($data['age'] !== null ? (int) $data['age'] : null);
         }
+        $rolesChanged = false;
         if (isset($data['roles']) && is_array($data['roles'])) {
             $user->setRoles($data['roles']);
+            $rolesChanged = true;
         }
 
         $idpRequest = new IdpUpdateUserRequest(
@@ -88,6 +90,10 @@ final class UserService
 
         if (!$idpRequest->isEmpty()) {
             $this->idp->updateUser($user->getIdpId(), $idpRequest);
+        }
+
+        if ($rolesChanged) {
+            $this->idp->syncRoles($user->getIdpId(), $user->getRoles());
         }
 
         $user->setUpdatedAt(new \DateTimeImmutable());

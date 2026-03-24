@@ -90,4 +90,19 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
 
         self::assertNull($this->authenticator->onAuthenticationSuccess($request, $token, 'main'));
     }
+
+    public function testSystemRolesAreFilteredOut(): void
+    {
+        $request = new Request();
+        $request->headers->set('X-User-Id', 'idp-1');
+        $request->headers->set('X-User-Roles', '["offline_access","default-roles-nexus","uma_authorization","ROLE_USER","ROLE_ADMIN"]');
+
+        $user = $this->authenticator->authenticate($request)->getUser();
+
+        self::assertContains('ROLE_USER', $user->getRoles());
+        self::assertContains('ROLE_ADMIN', $user->getRoles());
+        self::assertNotContains('offline_access', $user->getRoles());
+        self::assertNotContains('default-roles-nexus', $user->getRoles());
+        self::assertNotContains('uma_authorization', $user->getRoles());
+    }
 }

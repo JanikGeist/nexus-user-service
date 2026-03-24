@@ -75,17 +75,26 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
         // Try JSON first
         $decoded = json_decode($header, true);
         if (is_array($decoded)) {
-            return array_filter(array_map('trim', $decoded));
+            return $this->filterRoles(array_map('trim', $decoded));
         }
 
         // Go fmt.Sprint format: "[ROLE_ADMIN ROLE_USER]"
         if (str_starts_with($header, '[') && str_ends_with($header, ']')) {
             $inner = substr($header, 1, -1);
-            return array_filter(array_map('trim', preg_split('/[\s,]+/', $inner)));
+            return $this->filterRoles(array_map('trim', preg_split('/[\s,]+/', $inner)));
         }
 
         // Comma-separated
-        return array_filter(array_map('trim', explode(',', $header)));
+        return $this->filterRoles(array_map('trim', explode(',', $header)));
+    }
+
+    /**
+     * Keeps only application roles (ROLE_* prefix), discarding Keycloak system roles
+     * such as offline_access, default-roles-nexus, uma_authorization.
+     */
+    private function filterRoles(array $roles): array
+    {
+        return array_values(array_filter($roles, fn (string $r) => str_starts_with($r, 'ROLE_')));
     }
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response

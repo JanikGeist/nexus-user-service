@@ -19,4 +19,12 @@ interface IdentityProviderInterface
      * Hard-delete a user from the identity provider.
      */
     public function deleteUser(string $idpId): void;
+
+    /**
+     * Replace the user's application role assignments with the given set.
+     * Only manages roles with the ROLE_* prefix; system roles are untouched.
+     *
+     * @param string[] $roleNames e.g. ['ROLE_USER', 'ROLE_ADMIN']
+     */
+    public function syncRoles(string $idpId, array $roleNames): void;
 }

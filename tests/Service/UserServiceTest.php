@@ -104,6 +104,29 @@ final class UserServiceTest extends TestCase
         $this->makeService($idp, $em)->deleteUser($user);
     }
 
+    public function testUpdateUserWithRolesCallsSyncRoles(): void
+    {
+        $user = $this->makeUser()->setRoles(['ROLE_USER']);
+
+        $idp = $this->createMock(IdentityProviderInterface::class);
+        $idp->expects(self::never())->method('updateUser');
+        $idp->expects(self::once())
+            ->method('syncRoles')
+            ->with('kc-id', ['ROLE_USER', 'ROLE_ADMIN']);
+
+        $this->makeService($idp)->updateUser($user, ['roles' => ['ROLE_USER', 'ROLE_ADMIN']]);
+    }
+
+    public function testUpdateUserWithoutRoleChangeDoesNotCallSyncRoles(): void
+    {
+        $user = $this->makeUser()->setAge(25);
+
+        $idp = $this->createMock(IdentityProviderInterface::class);
+        $idp->expects(self::never())->method('syncRoles');
+
+        $this->makeService($idp)->updateUser($user, ['age' => 30]);
+    }
+
     public function testUpdateUserWithEmailChangeSyncsToIdp(): void
     {
         $user = $this->makeUser();

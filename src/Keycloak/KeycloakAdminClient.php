@@ -102,6 +102,82 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         }
     }
 
+    public function syncRoles(string $idpId, array $roleNames): void
+    {
+        $appRoles = array_filter($roleNames, fn (string $r) => str_starts_with($r, 'ROLE_'));
+
+        // Fetch all realm roles keyed by name to get their IDs
+        $allRoles = $this->fetchRealmRoles();
+
+        // Fetch current user realm role mappings
+        $currentMappings = $this->fetchUserRoleMappings($idpId);
+        $currentAppMappings = array_filter(
+            $currentMappings,
+            fn (array $r) => str_starts_with($r['name'], 'ROLE_')
+        );
+        $currentAppNames = array_column(array_values($currentAppMappings), 'name');
+
+        $toAdd = array_values(array_filter(
+            array_map(fn (string $name) => $allRoles[$name] ?? null, $appRoles),
+            fn ($r) => $r !== null && !in_array($r['name'], $currentAppNames, true)
+        ));
+
+        $toRemove = array_values(array_filter(
+            $currentAppMappings,
+            fn (array $r) => !in_array($r['name'], $appRoles, true)
+        ));
+
+        $headers = [
+            'Authorization' => 'Bearer ' . $this->getAccessToken(),
+            'Content-Type' => 'application/json',
+        ];
+
+        if (!empty($toRemove)) {
+            $response = $this->httpClient->request('DELETE', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
+                'headers' => $headers,
+                'json' => $toRemove,
+            ]);
+            if (!in_array($response->getStatusCode(), [200, 204], true)) {
+                throw new \RuntimeException(sprintf(
+                    'Keycloak role removal failed with status %d: %s',
+                    $response->getStatusCode(),
+                    $response->getContent(false),
+                ));
+            }
+        }
+
+        if (!empty($toAdd)) {
+            $response = $this->httpClient->request('POST', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
+                'headers' => $headers,
+                'json' => $toAdd,
+            ]);
+            if (!in_array($response->getStatusCode(), [200, 204], true)) {
+                throw new \RuntimeException(sprintf(
+                    'Keycloak role assignment failed with status %d: %s',
+                    $response->getStatusCode(),
+                    $response->getContent(false),
+                ));
+            }
+        }
+    }
+
+    private function fetchRealmRoles(): array
+    {
+        $response = $this->httpClient->request('GET', $this->adminUrl('/roles'), [
+            'headers' => ['Authorization' => 'Bearer ' . $this->getAccessToken()],
+        ]);
+        $roles = $response->toArray();
+        return array_combine(array_column($roles, 'name'), $roles);
+    }
+
+    private function fetchUserRoleMappings(string $idpId): array
+    {
+        $response = $this->httpClient->request('GET', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
+            'headers' => ['Authorization' => 'Bearer ' . $this->getAccessToken()],
+        ]);
+        return $response->toArray();
+    }
+
     private function setTemporaryPassword(string $keycloakId, string $password): void
     {
         $response = $this->httpClient->request(
