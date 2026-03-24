@@ -167,6 +167,12 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         $response = $this->httpClient->request('GET', $this->adminUrl('/roles'), [
             'headers' => ['Authorization' => 'Bearer ' . $this->getAccessToken()],
         ]);
+        if ($response->getStatusCode() !== 200) {
+            throw new HttpException(502, sprintf(
+                'Identity provider rejected realm roles request (status %d)',
+                $response->getStatusCode(),
+            ));
+        }
         $roles = $response->toArray();
         return array_combine(array_column($roles, 'name'), $roles);
     }
@@ -176,6 +182,12 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         $response = $this->httpClient->request('GET', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
             'headers' => ['Authorization' => 'Bearer ' . $this->getAccessToken()],
         ]);
+        if ($response->getStatusCode() !== 200) {
+            throw new HttpException(502, sprintf(
+                'Identity provider rejected role mappings request (status %d)',
+                $response->getStatusCode(),
+            ));
+        }
         return $response->toArray();
     }
 
