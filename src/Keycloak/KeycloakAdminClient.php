@@ -120,9 +120,17 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         );
         $currentAppNames = array_column(array_values($currentAppMappings), 'name');
 
+        $unknownRoles = array_values(array_filter($appRoles, fn (string $name) => !isset($allRoles[$name])));
+        if (!empty($unknownRoles)) {
+            throw new HttpException(422, sprintf(
+                'Role(s) do not exist in identity provider: "%s"',
+                implode('", "', $unknownRoles),
+            ));
+        }
+
         $toAdd = array_values(array_filter(
-            array_map(fn (string $name) => $allRoles[$name] ?? null, $appRoles),
-            fn ($r) => $r !== null && !in_array($r['name'], $currentAppNames, true)
+            array_map(fn (string $name) => $allRoles[$name], $appRoles),
+            fn (array $r) => !in_array($r['name'], $currentAppNames, true)
         ));
 
         $toRemove = array_values(array_filter(

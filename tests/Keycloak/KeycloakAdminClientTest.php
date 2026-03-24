@@ -157,4 +157,29 @@ final class KeycloakAdminClientTest extends TestCase
         $client->updateUser('id', new IdpUpdateUserRequest(email: 'a@b.com'));
         $client->deleteUser('id');
     }
+
+    public function testSyncRolesThrowsOnUnknownRole(): void
+    {
+        $rolesResponse = $this->createStub(ResponseInterface::class);
+        $rolesResponse->method('getStatusCode')->willReturn(200);
+        $rolesResponse->method('toArray')->willReturn([
+            ['id' => 'uuid-1', 'name' => 'ROLE_USER'],
+        ]);
+
+        $mappingsResponse = $this->createStub(ResponseInterface::class);
+        $mappingsResponse->method('getStatusCode')->willReturn(200);
+        $mappingsResponse->method('toArray')->willReturn([]);
+
+        $http = $this->createStub(HttpClientInterface::class);
+        $http->method('request')->willReturnOnConsecutiveCalls(
+            $this->makeTokenResponse(),
+            $rolesResponse,
+            $mappingsResponse,
+        );
+
+        $this->expectException(HttpException::class);
+        $this->expectExceptionMessageMatches('/ROLE_NONEXISTENT/');
+
+        $this->makeClient($http)->syncRoles('user-id', ['ROLE_USER', 'ROLE_NONEXISTENT']);
+    }
 }
