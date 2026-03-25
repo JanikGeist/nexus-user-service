@@ -2,6 +2,7 @@ services:
   nexus-user-app:
     build:
       context: .
+    env_file: .env
     environment:
       APP_ENV: ${APP_ENV:-dev}
       APP_SECRET: ${APP_SECRET:-dev-secret}
