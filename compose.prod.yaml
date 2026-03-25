@@ -1,10 +1,8 @@
-# Production override — removes dev volume mounts so the baked image is used as-is.
+# Production override — uses pre-built image, mounts secrets and persistent storage.
 # Usage: docker compose -f compose.yaml -f compose.prod.yaml up -d
 services:
   nexus-user-app:
     image: ${USER_IMAGE:-nexus-user:latest}
-    volumes: !reset
-      - avatar-storage:/var/storage/avatars
 
 networks:
   nexus-net:

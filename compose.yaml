@@ -12,9 +12,7 @@ services:
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:-nexus-user-admin-secret}
       AVATAR_STORAGE_PATH: ${AVATAR_STORAGE_PATH:-/var/storage/avatars}
     volumes:
-      - ./:/var/www/html
       - avatar-storage:/var/storage/avatars
-      - ./docker/php/opcache.dev.ini:/usr/local/etc/php/conf.d/opcache-dev.ini:ro
     networks:
       - nexus-net
     logging:

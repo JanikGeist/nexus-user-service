@@ -1,1 +1,6 @@
-services: {}
+# Dev overrides — auto-loaded by Docker Compose locally, not used in production.
+services:
+  nexus-user-app:
+    volumes:
+      - ./:/var/www/html
+      - ./docker/php/opcache.dev.ini:/usr/local/etc/php/conf.d/opcache-dev.ini:ro
