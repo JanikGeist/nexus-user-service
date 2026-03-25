@@ -3,7 +3,7 @@
 services:
   nexus-user-app:
     image: ${USER_IMAGE:-nexus-user:latest}
-    volumes:
+    volumes: !reset
       - avatar-storage:/var/storage/avatars
 
   nexus-user-web:
