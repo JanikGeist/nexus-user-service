@@ -179,6 +179,46 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         ));
     }
 
+    public function createRole(string $name, ?string $description): void
+    {
+        $body = ['name' => $name];
+        if ($description !== null) {
+            $body['description'] = $description;
+        }
+
+        $response = $this->httpClient->request('POST', $this->adminUrl('/roles'), [
+            'headers' => [
+                'Authorization' => 'Bearer ' . $this->getAccessToken(),
+                'Content-Type' => 'application/json',
+            ],
+            'json' => $body,
+        ]);
+
+        if ($response->getStatusCode() === 409) {
+            throw new ConflictHttpException('A role with that name already exists');
+        }
+        if ($response->getStatusCode() !== 201) {
+            throw new HttpException(502, sprintf(
+                'Identity provider rejected role creation (status %d)',
+                $response->getStatusCode(),
+            ));
+        }
+    }
+
+    public function deleteRole(string $name): void
+    {
+        $response = $this->httpClient->request('DELETE', $this->adminUrl('/roles/' . rawurlencode($name)), [
+            'headers' => ['Authorization' => 'Bearer ' . $this->getAccessToken()],
+        ]);
+
+        if ($response->getStatusCode() !== 204) {
+            throw new HttpException(502, sprintf(
+                'Identity provider rejected role deletion (status %d)',
+                $response->getStatusCode(),
+            ));
+        }
+    }
+
     private function fetchRealmRoles(): array
     {
         $response = $this->httpClient->request('GET', $this->adminUrl('/roles'), [

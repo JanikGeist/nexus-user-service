@@ -53,6 +53,10 @@ final class UserService
         $this->entityManager->persist($user);
         $this->entityManager->flush();
 
+        if (!empty($user->getRoles())) {
+            $this->idp->syncRoles($idpId, $user->getRoles());
+        }
+
         return $user;
     }
 

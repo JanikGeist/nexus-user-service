@@ -26,7 +26,7 @@ final class MeController extends AbstractController
     {
         $user = $this->userRepository->findByIdpId($identity->getIdpId());
 
-        $allowedEntries = $this->serviceEntryRepository->findAccessibleByRoles($identity->getRoles());
+        $allowedEntries = $this->serviceEntryRepository->findAccessibleByRoles($identity->getExplicitRoles());
 
         return $this->json([
             'user' => $user ? $this->serializeUser($user) : null,

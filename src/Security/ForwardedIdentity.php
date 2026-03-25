@@ -40,6 +40,19 @@ final class ForwardedIdentity implements UserInterface
         return array_unique($roles);
     }
 
+    /**
+     * Returns only the roles explicitly present in the JWT/headers,
+     * without the synthetic ROLE_USER injected by getRoles().
+     *
+     * Use this for application-level access checks (e.g. service entry filtering).
+     *
+     * @return string[]
+     */
+    public function getExplicitRoles(): array
+    {
+        return $this->roles;
+    }
+
     public function eraseCredentials(): void
     {
     }

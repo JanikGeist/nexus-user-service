@@ -20,4 +20,23 @@ class UserRepository extends ServiceEntityRepository
     {
         return $this->findOneBy(['idpId' => $idpId]);
     }
+
+    /** @return User[] */
+    public function findByRole(string $roleName): array
+    {
+        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
+            'SELECT id FROM `user` WHERE JSON_CONTAINS(roles, :role)',
+            ['role' => json_encode($roleName)],
+        );
+
+        if (empty($ids)) {
+            return [];
+        }
+
+        return $this->createQueryBuilder('u')
+            ->where('u.id IN (:ids)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getResult();
+    }
 }

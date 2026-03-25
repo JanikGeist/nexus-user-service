@@ -20,8 +20,8 @@ RUN apk add --no-cache icu-dev oniguruma-dev libzip-dev \
 COPY --from=vendor /app /var/www/html
 
 # Ensure runtime directories exist with correct permissions
-RUN mkdir -p var/cache var/log var/share \
-    && chown -R www-data:www-data var
+RUN mkdir -p var/cache var/log var/share /var/storage/avatars \
+    && chown -R www-data:www-data var /var/storage
 
 USER www-data
 CMD ["php-fpm"]
