@@ -20,8 +20,10 @@ RUN apk add --no-cache icu-dev oniguruma-dev libzip-dev \
 COPY --from=vendor /app /var/www/html
 
 # Ensure runtime directories exist with correct permissions
+# Create empty .env so Symfony's bootEnv() doesn't crash (real vars injected via env_file)
 RUN mkdir -p var/cache var/log var/share /var/storage/avatars \
-    && chown -R www-data:www-data var /var/storage
+    && chown -R www-data:www-data var /var/storage \
+    && touch .env
 
 USER www-data
 CMD ["php-fpm"]
