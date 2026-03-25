@@ -57,6 +57,7 @@ jobs:
             cd ${{ secrets.VPS_DEPLOY_PATH }}
             echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
             docker pull ghcr.io/${{ github.repository_owner }}/nexus-user:sha-$(echo ${{ github.sha }} | cut -c1-7)
-            IMAGE_TAG=sha-$(echo ${{ github.sha }} | cut -c1-7) docker compose up -d --no-build
-            docker compose exec -T nexus-user-app php bin/console doctrine:migrations:migrate --no-interaction
+            USER_IMAGE=ghcr.io/${{ github.repository_owner }}/nexus-user:sha-$(echo ${{ github.sha }} | cut -c1-7) \
+              docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build
+            docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-app php bin/console doctrine:migrations:migrate --no-interaction
             docker image prune -f
