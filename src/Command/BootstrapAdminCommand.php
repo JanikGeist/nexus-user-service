@@ -33,6 +33,7 @@ final class BootstrapAdminCommand extends Command
     protected function configure(): void
     {
         $this
+            ->setHelp('Run this once on a fresh deployment to seed roles and create the first admin user.')
             ->addOption('keycloak-id', null, InputOption::VALUE_REQUIRED, 'Keycloak user UUID (idpId)')
             ->addOption('email', null, InputOption::VALUE_REQUIRED, 'User e-mail address')
             ->addOption('username', null, InputOption::VALUE_REQUIRED, 'Username');
