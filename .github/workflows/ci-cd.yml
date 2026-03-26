@@ -1,18 +1,40 @@
-name: Deploy
+name: CI / Deploy
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
 
 jobs:
-  build-push:
-    name: Build & push image
+  test:
+    name: PHPUnit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, xml, ctype, iconv, intl, openssl
+          coverage: none
+
+      - name: Install dependencies
+        run: touch .env && composer install --prefer-dist --no-progress
+
+      - name: Run tests
+        run: php vendor/bin/phpunit
+
+  deploy:
+    name: Build, push & deploy
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
-    outputs:
-      image: ${{ steps.meta.outputs.tags }}
+
     steps:
       - uses: actions/checkout@v4
 
@@ -41,12 +63,7 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-  deploy:
-    name: Deploy to VPS
-    needs: build-push
-    runs-on: ubuntu-latest
-    steps:
-      - name: Deploy via SSH
+      - name: Deploy to VPS
         uses: appleboy/ssh-action@v1
         with:
           host: ${{ secrets.VPS_HOST }}
@@ -55,9 +72,10 @@ jobs:
           script: |
             set -e
             cd ${{ secrets.VPS_DEPLOY_PATH }}
-            echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+            echo "${{ secrets.GHCR_TOKEN }}" | docker login ghcr.io -u ${{ github.repository_owner }} --password-stdin
             docker pull ghcr.io/${{ github.repository_owner }}/nexus-user:sha-$(echo ${{ github.sha }} | cut -c1-7)
             USER_IMAGE=ghcr.io/${{ github.repository_owner }}/nexus-user:sha-$(echo ${{ github.sha }} | cut -c1-7) \
               docker compose -f compose.yaml -f compose.prod.yaml up -d --no-build
-            docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-app php bin/console doctrine:migrations:migrate --no-interaction
+            docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-app \
+              php bin/console doctrine:migrations:migrate --no-interaction
             docker image prune -f
