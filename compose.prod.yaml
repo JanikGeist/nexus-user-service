@@ -3,6 +3,8 @@
 services:
   nexus-user-app:
     image: ${USER_IMAGE:-nexus-user:latest}
+    environment:
+      APP_ENV: prod
 
 networks:
   nexus-net:
