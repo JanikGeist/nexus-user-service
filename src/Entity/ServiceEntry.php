@@ -24,6 +24,9 @@ class ServiceEntry
     #[ORM\Column(length: 50)]
     private string $minRole;
 
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $healthUrl = null;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -67,6 +70,17 @@ class ServiceEntry
     public function setMinRole(string $minRole): self
     {
         $this->minRole = $minRole;
+        return $this;
+    }
+
+    public function getHealthUrl(): ?string
+    {
+        return $this->healthUrl;
+    }
+
+    public function setHealthUrl(?string $healthUrl): self
+    {
+        $this->healthUrl = $healthUrl;
         return $this;
     }
 

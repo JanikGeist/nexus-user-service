@@ -33,6 +33,7 @@ final class ServiceEntryController extends AbstractController
                 fn (ServiceEntry $e) => $isAdmin ? $this->serializeFull($e) : [
                     'slug' => $e->getSlug(),
                     'label' => $e->getLabel(),
+                    'health_url' => $e->getHealthUrl(),
                 ],
                 $entries,
             ),
@@ -53,6 +54,7 @@ final class ServiceEntryController extends AbstractController
         $entry->setSlug($data['slug']);
         $entry->setLabel($data['label']);
         $entry->setMinRole($data['min_role']);
+        $entry->setHealthUrl($data['health_url'] ?? null);
 
         $this->entityManager->persist($entry);
         $this->entityManager->flush();
@@ -79,6 +81,9 @@ final class ServiceEntryController extends AbstractController
         }
         if (isset($data['min_role'])) {
             $entry->setMinRole($data['min_role']);
+        }
+        if (array_key_exists('health_url', $data)) {
+            $entry->setHealthUrl($data['health_url']);
         }
 
         $this->entityManager->flush();
@@ -108,6 +113,7 @@ final class ServiceEntryController extends AbstractController
             'slug' => $entry->getSlug(),
             'label' => $entry->getLabel(),
             'min_role' => $entry->getMinRole(),
+            'health_url' => $entry->getHealthUrl(),
             'created_at' => $entry->getCreatedAt()->format(\DateTimeInterface::ATOM),
         ];
     }
