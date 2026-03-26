@@ -33,6 +33,7 @@ final class MeController extends AbstractController
             'services' => array_map(fn ($entry) => [
                 'slug' => $entry->getSlug(),
                 'label' => $entry->getLabel(),
+                'health_url' => $entry->getHealthUrl(),
             ], $allowedEntries),
         ]);
     }
