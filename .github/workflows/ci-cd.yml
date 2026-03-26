@@ -42,7 +42,8 @@ jobs:
           script: |
             set -e
             cd ${{ secrets.VPS_DEPLOY_PATH }}
-            git pull --ff-only
+            git fetch origin main
+            git reset --hard origin/main
             docker compose -f compose.yaml -f compose.prod.yaml build --no-cache
             docker compose -f compose.yaml -f compose.prod.yaml up -d
             docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-app \
