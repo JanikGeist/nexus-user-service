@@ -24,7 +24,7 @@ jobs:
         run: composer install --prefer-dist --no-progress --no-scripts
 
       - name: Run tests
-        run: php vendor/bin/phpunit
+        run: touch .env && php vendor/bin/phpunit
 
   deploy:
     name: Build, push & deploy
