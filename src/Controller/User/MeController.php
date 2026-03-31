@@ -24,7 +24,7 @@ final class MeController extends AbstractController
     #[Route('/me', name: 'nexus_user_me', methods: ['GET'])]
     public function __invoke(#[CurrentUser] ForwardedIdentity $identity): JsonResponse
     {
-        $user = $this->userRepository->findByIdpId($identity->getIdpId());
+        $user = $this->userRepository->find($identity->getUserId());
 
         $allowedEntries = $this->serviceEntryRepository->findAccessibleByRoles($identity->getExplicitRoles());
 
@@ -40,7 +40,7 @@ final class MeController extends AbstractController
     #[Route('/me', name: 'nexus_user_me_update', methods: ['PUT'])]
     public function update(#[CurrentUser] ForwardedIdentity $identity, Request $request): JsonResponse
     {
-        $user = $this->userRepository->findByIdpId($identity->getIdpId());
+        $user = $this->userRepository->find($identity->getUserId());
         if ($user === null) {
             throw new NotFoundHttpException('Authenticated user has no local profile');
         }
@@ -53,7 +53,7 @@ final class MeController extends AbstractController
     #[Route('/me/avatar', name: 'nexus_user_me_avatar_upload', methods: ['POST'])]
     public function uploadAvatar(#[CurrentUser] ForwardedIdentity $identity, Request $request): JsonResponse
     {
-        $user = $this->userRepository->findByIdpId($identity->getIdpId());
+        $user = $this->userRepository->find($identity->getUserId());
         if ($user === null) {
             throw new NotFoundHttpException('Authenticated user has no local profile');
         }
