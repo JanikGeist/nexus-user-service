@@ -2,9 +2,13 @@ name: CI / Deploy
 
 on:
   push:
-    branches: [main]
+    tags: ['v*']
   pull_request:
-    branches: [main, develop]
+    branches: [main]
+
+concurrency:
+  group: deploy-${{ github.repository }}
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -29,7 +33,7 @@ jobs:
   deploy:
     name: Deploy
     needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
 
     steps:
@@ -42,10 +46,19 @@ jobs:
           script: |
             set -e
             cd ${{ secrets.VPS_DEPLOY_PATH }}
-            git fetch origin main
-            git reset --hard origin/main
+            git fetch --tags origin
+            git checkout ${{ github.ref_name }}
             docker compose -f compose.yaml -f compose.prod.yaml build --no-cache
             docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate
             docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-app \
               php bin/console doctrine:migrations:migrate --no-interaction
             docker image prune -f
+            echo "Verifying service health..."
+            for i in $(seq 1 12); do
+              if docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-web \
+                wget -qO/dev/null http://localhost/health 2>/dev/null; then
+                echo "Healthy (attempt $i)"; break
+              fi
+              echo "Attempt $i/12 — retrying in 5s..."; sleep 5
+              if [ "$i" = "12" ]; then echo "Health check FAILED"; exit 1; fi
+            done
