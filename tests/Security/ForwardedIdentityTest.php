@@ -9,10 +9,10 @@ final class ForwardedIdentityTest extends TestCase
 {
     public function testGettersReturnConstructorValues(): void
     {
-        $identity = new ForwardedIdentity('idp-123', 'alice', 'alice@example.com', ['ROLE_ADMIN']);
+        $identity = new ForwardedIdentity('user-uuid-123', 'alice', 'alice@example.com', ['ROLE_ADMIN']);
 
-        self::assertSame('idp-123', $identity->getIdpId());
-        self::assertSame('idp-123', $identity->getUserIdentifier());
+        self::assertSame('user-uuid-123', $identity->getUserId());
+        self::assertSame('user-uuid-123', $identity->getUserIdentifier());
         self::assertSame('alice@example.com', $identity->getEmail());
     }
 
