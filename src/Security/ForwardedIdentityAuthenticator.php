@@ -28,21 +28,21 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
 
     public function authenticate(Request $request): Passport
     {
-        $idpId = $request->headers->get('X-User-Id', '');
+        $userId = $request->headers->get('X-User-Id', '');
         $username = $request->headers->get('X-User-Username', '');
         $email = $request->headers->get('X-User-Email', '');
         $rolesHeader = $request->headers->get('X-User-Roles', '');
 
-        if ($idpId === '') {
+        if ($userId === '') {
             throw new AuthenticationException('Missing X-User-Id header');
         }
 
         $roles = $this->parseRoles($rolesHeader);
 
-        $identity = new ForwardedIdentity($idpId, $username, $email, $roles);
+        $identity = new ForwardedIdentity($userId, $username, $email, $roles);
 
         return new SelfValidatingPassport(
-            new UserBadge($idpId, fn () => $identity),
+            new UserBadge($userId, fn () => $identity),
         );
     }
 

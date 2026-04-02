@@ -7,6 +7,10 @@ use Symfony\Component\Security\Core\User\UserInterface;
 /**
  * Represents the user identity as forwarded by Traefik via X-User-* headers.
  * This is the Symfony Security user for all Traefik-authenticated requests.
+ *
+ * After the nexus-auth architecture change, X-User-Id carries the nexus-user
+ * internal UUID (not the Keycloak sub). Use getUserId() to look up the user
+ * record via UserRepository::find().
  */
 final class ForwardedIdentity implements UserInterface
 {
@@ -14,15 +18,15 @@ final class ForwardedIdentity implements UserInterface
      * @param string[] $roles
      */
     public function __construct(
-        private string $idpId,
+        private string $userId,
         private string $username,
         private string $email,
         private array $roles,
     ) {}
 
-    public function getIdpId(): string
+    public function getUserId(): string
     {
-        return $this->idpId;
+        return $this->userId;
     }
 
     public function getEmail(): string
@@ -59,6 +63,6 @@ final class ForwardedIdentity implements UserInterface
 
     public function getUserIdentifier(): string
     {
-        return $this->idpId;
+        return $this->userId;
     }
 }
