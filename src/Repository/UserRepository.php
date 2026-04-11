@@ -21,6 +21,11 @@ class UserRepository extends ServiceEntityRepository
         return $this->findOneBy(['idpId' => $idpId]);
     }
 
+    public function findByUsername(string $username): ?User
+    {
+        return $this->findOneBy(['username' => $username]);
+    }
+
     /** @return User[] */
     public function findByRole(string $roleName): array
     {
