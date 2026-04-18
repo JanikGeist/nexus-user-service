@@ -21,9 +21,14 @@ final class UserController extends AbstractController
     ) {}
 
     #[Route('/users', name: 'nexus_user_list', methods: ['GET'])]
-    public function list(): JsonResponse
+    public function list(Request $request): JsonResponse
     {
-        $users = $this->userRepository->findAll();
+        $search = trim((string) $request->query->get('search', ''));
+        $limit  = max(1, min(100, (int) $request->query->get('limit', 20)));
+
+        $users = $search !== ''
+            ? $this->userRepository->search($search, $limit)
+            : $this->userRepository->findAll();
 
         return $this->json([
             'users' => array_map(fn (User $u) => $this->serialize($u), $users),

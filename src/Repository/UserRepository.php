@@ -27,6 +27,20 @@ class UserRepository extends ServiceEntityRepository
     }
 
     /** @return User[] */
+    public function search(string $query, int $limit = 20): array
+    {
+        $pattern = '%' . $query . '%';
+
+        return $this->createQueryBuilder('u')
+            ->where('u.username LIKE :q OR u.email LIKE :q OR u.firstName LIKE :q OR u.lastName LIKE :q')
+            ->setParameter('q', $pattern)
+            ->setMaxResults($limit)
+            ->orderBy('u.username', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /** @return User[] */
     public function findByRole(string $roleName): array
     {
         $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
