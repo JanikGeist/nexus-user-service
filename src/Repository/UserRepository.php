@@ -43,10 +43,34 @@ class UserRepository extends ServiceEntityRepository
     /** @return User[] */
     public function findByRole(string $roleName): array
     {
-        $ids = $this->getEntityManager()->getConnection()->fetchFirstColumn(
-            'SELECT id FROM `user` WHERE JSON_CONTAINS(roles, :role)',
-            ['role' => json_encode($roleName)],
-        );
+        return $this->findByRoles([$roleName]);
+    }
+
+    /**
+     * Returns all users who have any of the given roles stored in their roles JSON column.
+     *
+     * @param  string[] $roleNames
+     * @return User[]
+     */
+    public function findByRoles(array $roleNames): array
+    {
+        if (empty($roleNames)) {
+            return [];
+        }
+
+        $conn = $this->getEntityManager()->getConnection();
+
+        $conditions = implode(' OR ', array_map(
+            fn (int $i) => "JSON_CONTAINS(roles, :role{$i})",
+            array_keys($roleNames),
+        ));
+
+        $params = [];
+        foreach (array_values($roleNames) as $i => $role) {
+            $params["role{$i}"] = json_encode($role);
+        }
+
+        $ids = $conn->fetchFirstColumn("SELECT id FROM `user` WHERE {$conditions}", $params);
 
         if (empty($ids)) {
             return [];
