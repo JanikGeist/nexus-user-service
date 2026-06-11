@@ -27,6 +27,9 @@ class ServiceEntry
     #[ORM\Column(length: 255, nullable: true)]
     private ?string $healthUrl = null;
 
+    #[ORM\Column(length: 255, nullable: true)]
+    private ?string $url = null;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
@@ -81,6 +84,17 @@ class ServiceEntry
     public function setHealthUrl(?string $healthUrl): self
     {
         $this->healthUrl = $healthUrl;
+        return $this;
+    }
+
+    public function getUrl(): ?string
+    {
+        return $this->url;
+    }
+
+    public function setUrl(?string $url): self
+    {
+        $this->url = $url;
         return $this;
     }
 
