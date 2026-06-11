@@ -34,6 +34,7 @@ final class ServiceEntryController extends AbstractController
                     'slug' => $e->getSlug(),
                     'label' => $e->getLabel(),
                     'health_url' => $e->getHealthUrl(),
+                    'url' => $e->getUrl(),
                 ],
                 $entries,
             ),
@@ -55,6 +56,7 @@ final class ServiceEntryController extends AbstractController
         $entry->setLabel($data['label']);
         $entry->setMinRole($data['min_role']);
         $entry->setHealthUrl($data['health_url'] ?? null);
+        $entry->setUrl($data['url'] ?? null);
 
         $this->entityManager->persist($entry);
         $this->entityManager->flush();
@@ -85,6 +87,9 @@ final class ServiceEntryController extends AbstractController
         if (array_key_exists('health_url', $data)) {
             $entry->setHealthUrl($data['health_url']);
         }
+        if (array_key_exists('url', $data)) {
+            $entry->setUrl($data['url']);
+        }
 
         $this->entityManager->flush();
 
@@ -114,6 +119,7 @@ final class ServiceEntryController extends AbstractController
             'label' => $entry->getLabel(),
             'min_role' => $entry->getMinRole(),
             'health_url' => $entry->getHealthUrl(),
+            'url' => $entry->getUrl(),
             'created_at' => $entry->getCreatedAt()->format(\DateTimeInterface::ATOM),
         ];
     }
