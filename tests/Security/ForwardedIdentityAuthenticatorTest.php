@@ -20,7 +20,7 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
     public function testSupportsRequestWithUserIdHeader(): void
     {
         $request = new Request();
-        $request->headers->set('X-User-Id', 'abc-123');
+        $request->headers->set('X-Auth-Request-User', 'abc-123');
 
         self::assertTrue($this->authenticator->supports($request));
     }
@@ -35,10 +35,10 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
     public function testAuthenticateCreatesForwardedIdentity(): void
     {
         $request = new Request();
-        $request->headers->set('X-User-Id', 'idp-42');
-        $request->headers->set('X-User-Username', 'alice');
-        $request->headers->set('X-User-Email', 'alice@example.com');
-        $request->headers->set('X-User-Roles', 'ROLE_USER,ROLE_ADMIN');
+        $request->headers->set('X-Auth-Request-User', 'idp-42');
+        $request->headers->set('X-Auth-Request-Preferred-Username', 'alice');
+        $request->headers->set('X-Auth-Request-Email', 'alice@example.com');
+        $request->headers->set('X-Auth-Request-Groups', 'ROLE_USER,ROLE_ADMIN');
 
         $passport = $this->authenticator->authenticate($request);
         $user = $passport->getUser();
@@ -53,10 +53,10 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
     public function testAuthenticateWithEmptyIdThrows(): void
     {
         $request = new Request();
-        $request->headers->set('X-User-Id', '');
+        $request->headers->set('X-Auth-Request-User', '');
 
         $this->expectException(AuthenticationException::class);
-        $this->expectExceptionMessage('Missing X-User-Id');
+        $this->expectExceptionMessage('Missing X-Auth-Request-User');
 
         $this->authenticator->authenticate($request);
     }
@@ -64,8 +64,8 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
     public function testAuthenticateWithEmptyRolesStillWorks(): void
     {
         $request = new Request();
-        $request->headers->set('X-User-Id', 'idp-99');
-        $request->headers->set('X-User-Email', 'test@example.com');
+        $request->headers->set('X-Auth-Request-User', 'idp-99');
+        $request->headers->set('X-Auth-Request-Email', 'test@example.com');
 
         $passport = $this->authenticator->authenticate($request);
         $user = $passport->getUser();
@@ -94,8 +94,8 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
     public function testSystemRolesAreFilteredOut(): void
     {
         $request = new Request();
-        $request->headers->set('X-User-Id', 'idp-1');
-        $request->headers->set('X-User-Roles', '["offline_access","default-roles-nexus","uma_authorization","ROLE_USER","ROLE_ADMIN"]');
+        $request->headers->set('X-Auth-Request-User', 'idp-1');
+        $request->headers->set('X-Auth-Request-Groups', '["offline_access","default-roles-nexus","uma_authorization","ROLE_USER","ROLE_ADMIN"]');
 
         $user = $this->authenticator->authenticate($request)->getUser();
 
@@ -104,5 +104,31 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
         self::assertNotContains('offline_access', $user->getRoles());
         self::assertNotContains('default-roles-nexus', $user->getRoles());
         self::assertNotContains('uma_authorization', $user->getRoles());
+    }
+
+    public function testOauth2ProxyRolePrefixIsStripped(): void
+    {
+        $request = new Request();
+        $request->headers->set('X-Auth-Request-User', 'idp-1');
+        $request->headers->set('X-Auth-Request-Groups', 'role:ROLE_ADMIN,role:ROLE_USER,role:offline_access');
+
+        $user = $this->authenticator->authenticate($request)->getUser();
+
+        self::assertContains('ROLE_ADMIN', $user->getRoles());
+        self::assertContains('ROLE_USER', $user->getRoles());
+        self::assertNotContains('role:ROLE_ADMIN', $user->getRoles());
+        self::assertNotContains('offline_access', $user->getRoles());
+    }
+
+    public function testUsernameIsExposedOnIdentity(): void
+    {
+        $request = new Request();
+        $request->headers->set('X-Auth-Request-User', 'idp-7');
+        $request->headers->set('X-Auth-Request-Preferred-Username', 'alice');
+
+        $user = $this->authenticator->authenticate($request)->getUser();
+
+        self::assertInstanceOf(ForwardedIdentity::class, $user);
+        self::assertSame('alice', $user->getUsername());
     }
 }

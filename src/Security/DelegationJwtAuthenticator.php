@@ -50,7 +50,7 @@ final class DelegationJwtAuthenticator extends AbstractAuthenticator
     {
         $auth = $request->headers->get('Authorization', '');
 
-        return str_starts_with($auth, 'Bearer ') && !$request->headers->has('X-User-Id');
+        return str_starts_with($auth, 'Bearer ') && !$request->headers->has('X-Auth-Request-User');
     }
 
     public function authenticate(Request $request): Passport
