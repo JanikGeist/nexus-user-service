@@ -14,27 +14,29 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 
 /**
- * Authenticates requests using X-User-* headers injected by the Traefik JWT plugin.
- * These headers are guaranteed to be present on protected routes (Traefik strips
- * any externally-supplied X-User-* headers before injecting validated ones).
+ * Authenticates requests using X-Auth-Request-* headers injected by Traefik's
+ * forwardAuth middleware (backed by oauth2-proxy). These headers are guaranteed
+ * to be present on protected routes (Traefik strips any externally-supplied
+ * X-Auth-Request-* headers before injecting validated ones).
  *
+ * X-Auth-Request-User carries the Keycloak sub (UUID) — the canonical user ID.
  */
 final class ForwardedIdentityAuthenticator extends AbstractAuthenticator implements AuthenticationEntryPointInterface
 {
     public function supports(Request $request): ?bool
     {
-        return $request->headers->has('X-User-Id');
+        return $request->headers->has('X-Auth-Request-User');
     }
 
     public function authenticate(Request $request): Passport
     {
-        $userId = $request->headers->get('X-User-Id', '');
-        $username = $request->headers->get('X-User-Username', '');
-        $email = $request->headers->get('X-User-Email', '');
-        $rolesHeader = $request->headers->get('X-User-Roles', '');
+        $userId = $request->headers->get('X-Auth-Request-User', '');
+        $username = $request->headers->get('X-Auth-Request-Preferred-Username', '');
+        $email = $request->headers->get('X-Auth-Request-Email', '');
+        $rolesHeader = $request->headers->get('X-Auth-Request-Groups', '');
 
         if ($userId === '') {
-            throw new AuthenticationException('Missing X-User-Id header');
+            throw new AuthenticationException('Missing X-Auth-Request-User header');
         }
 
         $roles = $this->parseRoles($rolesHeader);
@@ -61,8 +63,8 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
     }
 
     /**
-     * Parses the X-User-Roles header which may arrive in different formats:
-     * - Go fmt.Sprint of a slice: "[ROLE_ADMIN ROLE_USER]"
+     * Parses the X-Auth-Request-Groups header which may arrive in different formats:
+     * - oauth2-proxy keycloak-oidc realm roles: "role:ROLE_ADMIN,role:ROLE_USER"
      * - JSON array: '["ROLE_ADMIN","ROLE_USER"]'
      * - Comma-separated: "ROLE_ADMIN,ROLE_USER"
      */
@@ -79,23 +81,23 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
             return $this->filterRoles(array_map('trim', $decoded));
         }
 
-        // Go fmt.Sprint format: "[ROLE_ADMIN ROLE_USER]"
-        if (str_starts_with($header, '[') && str_ends_with($header, ']')) {
-            $inner = substr($header, 1, -1);
-            return $this->filterRoles(array_map('trim', preg_split('/[\s,]+/', $inner)));
-        }
-
         // Comma-separated
         return $this->filterRoles(array_map('trim', explode(',', $header)));
     }
 
     /**
-     * Keeps only application roles (ROLE_* prefix), discarding Keycloak system roles
-     * such as offline_access, default-roles-nexus, uma_authorization.
+     * Strips the "role:" prefix oauth2-proxy adds to Keycloak realm roles, then
+     * keeps only application roles (ROLE_* prefix), discarding Keycloak system
+     * roles such as offline_access, default-roles-nexus, uma_authorization.
      */
     private function filterRoles(array $roles): array
     {
-        return array_values(array_filter($roles, fn (string $r) => str_starts_with($r, 'ROLE_')));
+        $stripped = array_map(
+            fn (string $r) => str_starts_with($r, 'role:') ? substr($r, 5) : $r,
+            $roles,
+        );
+
+        return array_values(array_filter($stripped, fn (string $r) => str_starts_with($r, 'ROLE_')));
     }
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response

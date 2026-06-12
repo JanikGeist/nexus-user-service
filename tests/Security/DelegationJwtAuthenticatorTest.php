@@ -74,7 +74,7 @@ final class DelegationJwtAuthenticatorTest extends TestCase
         $auth = $this->createAuthenticator();
         $request = new Request();
         $request->headers->set('Authorization', 'Bearer some-token');
-        $request->headers->set('X-User-Id', 'idp-1');
+        $request->headers->set('X-Auth-Request-User', 'idp-1');
 
         self::assertFalse($auth->supports($request));
     }

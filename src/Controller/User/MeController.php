@@ -5,6 +5,7 @@ namespace App\Controller\User;
 use App\Repository\ServiceEntryRepository;
 use App\Repository\UserRepository;
 use App\Security\ForwardedIdentity;
+use App\Service\UserProvisioner;
 use App\Service\UserService;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -19,21 +20,29 @@ final class MeController extends AbstractController
         private UserRepository $userRepository,
         private ServiceEntryRepository $serviceEntryRepository,
         private UserService $userService,
+        private UserProvisioner $userProvisioner,
     ) {}
 
     #[Route('/me', name: 'nexus_user_me', methods: ['GET'])]
     public function __invoke(#[CurrentUser] ForwardedIdentity $identity): JsonResponse
     {
-        $user = $this->userRepository->find($identity->getUserId());
+        // Lazy provisioning: GET /me is the first call after every login, so a
+        // missing local record means a first-time user — create it here.
+        $user = $this->userProvisioner->findOrCreate(
+            $identity->getUserId(),
+            $identity->getUsername() !== '' ? $identity->getUsername() : $identity->getUserId(),
+            $identity->getEmail(),
+        );
 
         $allowedEntries = $this->serviceEntryRepository->findAccessibleByRoles($identity->getExplicitRoles());
 
         return $this->json([
-            'user' => $user ? $this->serializeUser($user) : null,
+            'user' => $this->serializeUser($user),
             'services' => array_map(fn ($entry) => [
                 'slug' => $entry->getSlug(),
                 'label' => $entry->getLabel(),
                 'health_url' => $entry->getHealthUrl(),
+                'url' => $entry->getUrl(),
             ], $allowedEntries),
         ]);
     }
@@ -41,7 +50,7 @@ final class MeController extends AbstractController
     #[Route('/me', name: 'nexus_user_me_update', methods: ['PUT'])]
     public function update(#[CurrentUser] ForwardedIdentity $identity, Request $request): JsonResponse
     {
-        $user = $this->userRepository->find($identity->getUserId());
+        $user = $this->userRepository->findByIdpId($identity->getUserId());
         if ($user === null) {
             throw new NotFoundHttpException('Authenticated user has no local profile');
         }
@@ -54,7 +63,7 @@ final class MeController extends AbstractController
     #[Route('/me/avatar', name: 'nexus_user_me_avatar_upload', methods: ['POST'])]
     public function uploadAvatar(#[CurrentUser] ForwardedIdentity $identity, Request $request): JsonResponse
     {
-        $user = $this->userRepository->find($identity->getUserId());
+        $user = $this->userRepository->findByIdpId($identity->getUserId());
         if ($user === null) {
             throw new NotFoundHttpException('Authenticated user has no local profile');
         }
