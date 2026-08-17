@@ -14,6 +14,12 @@ use Symfony\Component\Routing\Attribute\Route;
  * Internal endpoint for resolving a username to a user ID.
  * Only callable by trusted services via DelegationJwtAuthenticator.
  * Never exposed to regular users — prevents username enumeration.
+ *
+ * The returned id is the Keycloak sub (idp_id), which is the canonical user
+ * identifier across the platform — it is what Traefik injects as
+ * X-Auth-Request-User and what every service stores as ownerUserId/userId.
+ * The local Doctrine row id is an implementation detail of this service and
+ * must never leave it.
  */
 final class UserLookupController extends AbstractController
 {
@@ -35,7 +41,7 @@ final class UserLookupController extends AbstractController
         }
 
         return $this->json([
-            'id' => (string) $user->getId(),
+            'id' => $user->getIdpId(),
             'username' => $user->getUsername(),
         ]);
     }

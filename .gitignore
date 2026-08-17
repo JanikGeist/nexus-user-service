@@ -15,3 +15,6 @@
 /.phpunit.cache/
 ###< phpunit/phpunit ###
 /config/reference.php
+
+# Local .env backups (contain real secrets — never commit)
+.env.bak.*
