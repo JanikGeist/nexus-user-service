@@ -5,11 +5,14 @@ namespace App\Tests\Service;
 use App\Contract\IdentityProviderInterface;
 use App\Contract\IdpCreateUserRequest;
 use App\Contract\IdpUpdateUserRequest;
+use App\Entity\OutboxMessage;
 use App\Entity\User;
+use App\Messaging\EventOutbox;
 use App\Repository\UserRepository;
 use App\Service\UserService;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
@@ -20,11 +23,14 @@ final class UserServiceTest extends TestCase
         ?IdentityProviderInterface $idp = null,
         ?EntityManagerInterface $em = null,
     ): UserService {
+        $em ??= $this->createStub(EntityManagerInterface::class);
+
         return new UserService(
             $this->createStub(UserRepository::class),
-            $em ?? $this->createStub(EntityManagerInterface::class),
+            $em,
             $idp ?? $this->createStub(IdentityProviderInterface::class),
             sys_get_temp_dir() . '/nexus-test-avatars',
+            new EventOutbox($em, new MockClock('2026-09-30 12:00:00')),
         );
     }
 
@@ -101,9 +107,46 @@ final class UserServiceTest extends TestCase
 
         $em = $this->createMock(EntityManagerInterface::class);
         $em->expects(self::once())->method('remove')->with($user);
+        $em->expects(self::once())->method('persist')->with(self::isInstanceOf(OutboxMessage::class));
         $em->expects(self::once())->method('flush');
 
         $this->makeService($idp, $em)->deleteUser($user);
+    }
+
+    public function testDeleteUserRecordsUserDeletedInTheSameFlush(): void
+    {
+        $user = $this->makeUser();
+        $order = [];
+        $persisted = null;
+
+        $idp = $this->createStub(IdentityProviderInterface::class);
+        $em = $this->createStub(EntityManagerInterface::class);
+        $em->method('remove')->willReturnCallback(function () use (&$order): void { $order[] = 'remove'; });
+        $em->method('persist')->willReturnCallback(function (object $o) use (&$order, &$persisted): void {
+            $order[] = 'persist';
+            $persisted = $o;
+        });
+        $em->method('flush')->willReturnCallback(function () use (&$order): void { $order[] = 'flush'; });
+
+        $this->makeService($idp, $em)->deleteUser($user);
+
+        self::assertSame(['remove', 'persist', 'flush'], $order);
+        self::assertInstanceOf(OutboxMessage::class, $persisted);
+        self::assertSame('user.user.deleted', $persisted->getRoutingKey());
+        $envelope = json_decode($persisted->getPayload(), true);
+        self::assertSame(['userId' => 'kc-id'], $envelope['data']);
+    }
+
+    public function testDeleteUserRecordsNothingWhenKeycloakFails(): void
+    {
+        $idp = $this->createStub(IdentityProviderInterface::class);
+        $idp->method('deleteUser')->willThrowException(new \RuntimeException('keycloak down'));
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('persist');
+        $em->expects(self::never())->method('flush');
+
+        $this->expectException(\RuntimeException::class);
+        $this->makeService($idp, $em)->deleteUser($this->makeUser());
     }
 
     public function testUpdateUserRejectsInvalidAgeType(): void
