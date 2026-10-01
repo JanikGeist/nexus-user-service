@@ -6,6 +6,8 @@ parameters:
     internal_jwt.leeway: '%env(int:JWT_LEEWAY_SECONDS)%'
     internal_jwt.allowed_callers: '%env(string:ALLOWED_CALLERS)%'
     avatar.storage_path: '%env(string:AVATAR_STORAGE_PATH)%'
+    # amqp://user:<password>@rabbitmq:5672/nexus. Optional: without it, events wait in the outbox.
+    amqp.url: '%env(string:default::AMQP_URL)%'
 
 services:
     _defaults:
@@ -44,6 +46,13 @@ services:
     App\Service\UserService:
         arguments:
             $avatarStoragePath: '%avatar.storage_path%'
+
+    # Messaging (RabbitMQ): events are recorded in the outbox and relayed after the response
+    App\Messaging\MessagePublisherInterface: '@App\Messaging\AmqpPublisher'
+
+    App\Messaging\AmqpPublisher:
+        arguments:
+            $amqpUrl: '%amqp.url%'
 
     App\Controller\User\AvatarController:
         arguments:

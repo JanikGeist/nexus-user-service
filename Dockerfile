@@ -14,7 +14,7 @@ WORKDIR /var/www/html
 
 # Install system packages and PHP extensions required by Symfony and Doctrine
 RUN apk add --no-cache icu-dev oniguruma-dev libzip-dev \
-    && docker-php-ext-install intl pdo_mysql opcache zip
+    && docker-php-ext-install intl pdo_mysql opcache zip sockets
 
 # Copy application files and vendor dependencies from the build stage
 COPY --from=vendor /app /var/www/html

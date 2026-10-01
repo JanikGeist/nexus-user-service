@@ -6,6 +6,7 @@ use App\Contract\IdpCreateUserRequest;
 use App\Contract\IdpUpdateUserRequest;
 use App\Contract\IdentityProviderInterface;
 use App\Entity\User;
+use App\Messaging\EventOutbox;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -16,11 +17,15 @@ final class UserService
 {
     private const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp'];
 
+    /** Tells every service to clean up the user's data. Payload: {userId: <Keycloak sub>}. */
+    public const USER_DELETED = 'user.user.deleted';
+
     public function __construct(
         private UserRepository $userRepository,
         private EntityManagerInterface $entityManager,
         private IdentityProviderInterface $idp,
         private string $avatarStoragePath,
+        private EventOutbox $outbox,
     ) {}
 
     public function createUser(array $data): User
@@ -138,8 +143,11 @@ final class UserService
 
     public function deleteUser(User $user): void
     {
-        $this->idp->deleteUser($user->getIdpId());
+        $userId = $user->getIdpId();
+        $this->idp->deleteUser($userId);
         $this->entityManager->remove($user);
+        // Same flush, same transaction: the event exists exactly when the delete does.
+        $this->outbox->record(self::USER_DELETED, ['userId' => $userId]);
         $this->entityManager->flush();
     }
 
