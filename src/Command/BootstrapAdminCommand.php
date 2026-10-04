@@ -17,7 +17,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
 
 #[AsCommand(
     name: 'nexus:bootstrap-admin',
-    description: 'Seed ROLE_ADMIN + ROLE_USER and create the first admin user from an existing Keycloak account.',
+    description: 'Seed ROLE_ADMIN + ROLE_USER in the database and create the first admin user from an existing Keycloak account.',
 )]
 final class BootstrapAdminCommand extends Command
 {
@@ -57,14 +57,25 @@ final class BootstrapAdminCommand extends Command
             return Command::FAILURE;
         }
 
-        // 1. Ensure roles exist in the role table and in Keycloak.
+        // 1. The roles must already exist in Keycloak (realm-nexus.json ships them).
+        //    nexus-user cannot create realm roles: its service account has no manage-realm.
         $roleDefs = [
             'ROLE_ADMIN' => 'Administrator with full access',
             'ROLE_USER'  => 'Standard authenticated user',
         ];
 
         $idpRoles = array_column($this->idp->listRoles(), 'name');
+        $missing = array_values(array_diff(array_keys($roleDefs), $idpRoles));
+        if ($missing !== []) {
+            $io->error(sprintf(
+                'Realm role(s) %s missing in Keycloak. Create them in the Keycloak admin console '
+                . '(realm nexus -> Realm roles; ROLE_ADMIN as a composite including ROLE_USER), then run this again.',
+                implode(', ', $missing),
+            ));
+            return Command::FAILURE;
+        }
 
+        // 2. Ensure the roles exist in the role table.
         foreach ($roleDefs as $name => $description) {
             if ($this->roleRepository->findOneBy(['name' => $name]) === null) {
                 $role = (new Role())->setName($name)->setDescription($description);
@@ -73,18 +84,11 @@ final class BootstrapAdminCommand extends Command
             } else {
                 $io->text(sprintf('Role <info>%s</info> already exists in database.', $name));
             }
-
-            if (!in_array($name, $idpRoles, true)) {
-                $this->idp->createRole($name, $description);
-                $io->text(sprintf('Created role <info>%s</info> in Keycloak.', $name));
-            } else {
-                $io->text(sprintf('Role <info>%s</info> already exists in Keycloak.', $name));
-            }
         }
 
         $this->entityManager->flush();
 
-        // 2. Create the admin user in MySQL (the Keycloak account already exists).
+        // 3. Create the admin user in MySQL (the Keycloak account already exists).
         if ($this->userRepository->findByIdpId($keycloakId) !== null) {
             $io->warning(sprintf('A user with keycloak-id "%s" already exists. Nothing to do.', $keycloakId));
             return Command::SUCCESS;
@@ -101,7 +105,7 @@ final class BootstrapAdminCommand extends Command
         $this->entityManager->persist($user);
         $this->entityManager->flush();
 
-        // 3. Sync roles to Keycloak for this user.
+        // 4. Sync roles to Keycloak for this user.
         $this->idp->syncRoles($keycloakId, $roles);
 
         $io->success(sprintf(

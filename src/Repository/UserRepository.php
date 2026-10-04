@@ -40,12 +40,6 @@ class UserRepository extends ServiceEntityRepository
             ->getResult();
     }
 
-    /** @return User[] */
-    public function findByRole(string $roleName): array
-    {
-        return $this->findByRoles([$roleName]);
-    }
-
     /**
      * Returns all users who have any of the given roles stored in their roles JSON column.
      *

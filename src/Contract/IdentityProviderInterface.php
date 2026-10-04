@@ -30,18 +30,9 @@ interface IdentityProviderInterface
 
     /**
      * List all application roles (ROLE_* prefix) defined in the identity provider.
+     * Roles are created and deleted in the identity provider's own admin console.
      *
      * @return array<array{id: string, name: string, description: string|null}>
      */
     public function listRoles(): array;
-
-    /**
-     * Create a new application role in the identity provider.
-     */
-    public function createRole(string $name, ?string $description): void;
-
-    /**
-     * Delete an application role from the identity provider.
-     */
-    public function deleteRole(string $name): void;
 }
