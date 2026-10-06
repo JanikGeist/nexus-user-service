@@ -40,6 +40,8 @@ final class ProblemResponse extends JsonResponse
         }
 
         parent::__construct($problem, $status, ['Content-Type' => self::CONTENT_TYPE]);
+        // `instance` is a path; keep it readable ("/api/user/me", not "\/api\/user\/me").
+        $this->setEncodingOptions($this->encodingOptions | JSON_UNESCAPED_SLASHES);
     }
 
     public static function statusTitle(int $status): string
