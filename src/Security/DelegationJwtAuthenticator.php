@@ -2,6 +2,7 @@
 
 namespace App\Security;
 
+use App\Http\ProblemResponse;
 use Lcobucci\JWT\Configuration;
 use Lcobucci\JWT\Signer\Key\InMemory;
 use Lcobucci\JWT\Signer\Hmac\Sha256;
@@ -9,7 +10,6 @@ use Lcobucci\JWT\Token\Plain;
 use Lcobucci\JWT\Validation\Constraint\LooseValidAt;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
 use Psr\Clock\ClockInterface;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -99,9 +99,6 @@ final class DelegationJwtAuthenticator extends AbstractAuthenticator
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response
     {
-        return new JsonResponse(
-            ['error' => 'unauthorized', 'message' => $exception->getMessage()],
-            Response::HTTP_UNAUTHORIZED,
-        );
+        return new ProblemResponse(Response::HTTP_UNAUTHORIZED, $exception->getMessage(), $request);
     }
 }

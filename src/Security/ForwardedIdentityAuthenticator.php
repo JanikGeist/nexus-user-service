@@ -2,7 +2,7 @@
 
 namespace App\Security;
 
-use Symfony\Component\HttpFoundation\JsonResponse;
+use App\Http\ProblemResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
@@ -56,10 +56,7 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
 
     public function onAuthenticationFailure(Request $request, AuthenticationException $exception): ?Response
     {
-        return new JsonResponse(
-            ['error' => 'unauthorized', 'message' => $exception->getMessage()],
-            Response::HTTP_UNAUTHORIZED,
-        );
+        return new ProblemResponse(Response::HTTP_UNAUTHORIZED, $exception->getMessage(), $request);
     }
 
     /**
@@ -102,9 +99,6 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
     {
-        return new JsonResponse(
-            ['error' => 'unauthorized', 'message' => 'Authentication required'],
-            Response::HTTP_UNAUTHORIZED,
-        );
+        return new ProblemResponse(Response::HTTP_UNAUTHORIZED, 'Authentication required', $request);
     }
 }

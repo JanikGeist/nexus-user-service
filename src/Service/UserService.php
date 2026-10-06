@@ -11,7 +11,6 @@ use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 final class UserService
 {
@@ -155,7 +154,7 @@ final class UserService
     {
         $mimeType = $file->getMimeType();
         if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true)) {
-            throw new UnprocessableEntityHttpException(sprintf(
+            throw new BadRequestHttpException(sprintf(
                 'Invalid avatar type "%s". Allowed: jpeg, png, gif, webp',
                 $mimeType,
             ));

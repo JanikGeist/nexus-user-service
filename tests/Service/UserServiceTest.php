@@ -15,7 +15,6 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
-use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 
 final class UserServiceTest extends TestCase
 {
@@ -289,7 +288,7 @@ final class UserServiceTest extends TestCase
         $file = $this->createStub(UploadedFile::class);
         $file->method('getMimeType')->willReturn('application/pdf');
 
-        $this->expectException(UnprocessableEntityHttpException::class);
+        $this->expectException(BadRequestHttpException::class);
         $this->expectExceptionMessageMatches('/Invalid avatar type/');
 
         $this->makeService()->handleAvatarUpload($user, $file);

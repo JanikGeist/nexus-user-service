@@ -6,6 +6,7 @@ use App\Entity\ServiceEntry;
 use App\Repository\ServiceEntryRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Routing\Attribute\Route;
@@ -48,7 +49,7 @@ final class ServiceEntryController extends AbstractController
         $data = $request->toArray();
 
         if (empty($data['slug']) || empty($data['label']) || empty($data['min_role'])) {
-            return $this->json(['error' => 'slug, label, and min_role are required'], 400);
+            throw new BadRequestHttpException('slug, label, and min_role are required');
         }
 
         $entry = new ServiceEntry();
@@ -70,7 +71,7 @@ final class ServiceEntryController extends AbstractController
     {
         $entry = $this->serviceEntryRepository->find($id);
         if ($entry === null) {
-            return $this->json(['error' => 'not_found'], 404);
+            throw $this->createNotFoundException('Service entry not found');
         }
 
         $data = $request->toArray();
@@ -102,7 +103,7 @@ final class ServiceEntryController extends AbstractController
     {
         $entry = $this->serviceEntryRepository->find($id);
         if ($entry === null) {
-            return $this->json(['error' => 'not_found'], 404);
+            throw $this->createNotFoundException('Service entry not found');
         }
 
         $this->entityManager->remove($entry);

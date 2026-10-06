@@ -20,12 +20,12 @@ final class AvatarController extends AbstractController
     {
         $user = $this->userRepository->find($id);
         if ($user === null || $user->getProfilePicture() === null) {
-            return $this->json(['error' => 'not_found'], 404);
+            throw $this->createNotFoundException('Avatar not found');
         }
 
         $path = $this->avatarStoragePath . '/' . $user->getProfilePicture();
         if (!file_exists($path)) {
-            return $this->json(['error' => 'not_found'], 404);
+            throw $this->createNotFoundException('Avatar not found');
         }
 
         return new BinaryFileResponse($path);
