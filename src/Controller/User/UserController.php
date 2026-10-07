@@ -19,6 +19,8 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class UserController extends AbstractController
 {
     private const MAX_PAGE_SIZE = 100;
+    /** Far beyond any real list; keeps the row offset an integer. */
+    private const MAX_PAGE = 1_000_000;
 
     public function __construct(
         private UserRepository $userRepository,
@@ -30,6 +32,9 @@ final class UserController extends AbstractController
     public function list(Request $request): JsonResponse
     {
         $page = self::positiveInt($request, 'page', 1);
+        if ($page > self::MAX_PAGE) {
+            throw FieldValidationException::single('page', sprintf('page must not be greater than %d', self::MAX_PAGE));
+        }
         $pageSize = self::positiveInt($request, 'pageSize', 20);
         if ($pageSize > self::MAX_PAGE_SIZE) {
             throw FieldValidationException::single('pageSize', sprintf('pageSize must not be greater than %d', self::MAX_PAGE_SIZE));
@@ -96,6 +101,10 @@ final class UserController extends AbstractController
         }
         if (!ctype_digit((string) $raw) || (int) $raw < 1) {
             throw FieldValidationException::single($name, sprintf('%s must be a positive integer', $name));
+        }
+        // An overlong number would saturate to PHP_INT_MAX and overflow the row offset.
+        if (strlen((string) $raw) > 9) {
+            throw FieldValidationException::single($name, sprintf('%s is too large', $name));
         }
 
         return (int) $raw;
