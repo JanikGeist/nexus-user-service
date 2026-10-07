@@ -336,4 +336,31 @@ final class UserServiceTest extends TestCase
         self::assertNotNull($user->getProfilePicture());
         self::assertStringEndsWith('.jpg', $user->getProfilePicture());
     }
+
+    public function testNullClearsANullableFieldAndAbsentLeavesItAlone(): void
+    {
+        $user = $this->makeUser()->setFirstName('Alice')->setLastName('Smith')->setAge(30);
+
+        $this->makeService()->updateUser($user, ['age' => null]);
+
+        self::assertNull($user->getAge());
+        self::assertSame('Alice', $user->getFirstName());
+        self::assertSame('Smith', $user->getLastName());
+    }
+
+    public function testClearingANameClearsItInKeycloakToo(): void
+    {
+        $user = $this->makeUser()->setFirstName('Alice')->setLastName('Smith');
+
+        $idp = $this->createMock(IdentityProviderInterface::class);
+        $idp->expects(self::once())
+            ->method('updateUser')
+            ->with('kc-id', self::callback(fn (IdpUpdateUserRequest $r) =>
+                $r->firstName === '' && $r->lastName === null && $r->email === null
+            ));
+
+        $this->makeService($idp)->updateUser($user, ['firstName' => null]);
+
+        self::assertNull($user->getFirstName());
+    }
 }

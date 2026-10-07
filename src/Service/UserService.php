@@ -91,11 +91,12 @@ final class UserService
         }
         if (array_key_exists('firstName', $data) && $data['firstName'] !== $user->getFirstName()) {
             $user->setFirstName($data['firstName']);
-            $idpFirstName = $data['firstName'];
+            // null means "unchanged" to the IdP request, so a cleared name goes as ''.
+            $idpFirstName = $data['firstName'] ?? '';
         }
         if (array_key_exists('lastName', $data) && $data['lastName'] !== $user->getLastName()) {
             $user->setLastName($data['lastName']);
-            $idpLastName = $data['lastName'];
+            $idpLastName = $data['lastName'] ?? '';
         }
         if (array_key_exists('age', $data)) {
             $user->setAge($data['age']);
