@@ -3,6 +3,7 @@
 namespace App\Tests\EventListener;
 
 use App\EventListener\JsonExceptionListener;
+use App\Http\FieldValidationException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -10,6 +11,7 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\MethodNotAllowedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
@@ -98,5 +100,30 @@ final class JsonExceptionListenerTest extends TestCase
             'The service is temporarily unavailable. Please try again.',
             self::body($response)['detail'],
         );
+    }
+
+    public function testValidationProblemListsTheFields(): void
+    {
+        $response = $this->dispatchException(new FieldValidationException([
+            ['field' => 'email', 'message' => 'email must be a valid email address'],
+            ['field' => 'age', 'message' => 'age must be a non-negative integer'],
+        ]));
+
+        self::assertSame(400, $response->getStatusCode());
+        $body = self::body($response);
+        self::assertSame('2 fields are invalid', $body['detail']);
+        self::assertSame(['email', 'age'], array_column($body['errors'], 'field'));
+    }
+
+    public function testMethodNotAllowedKeepsTheAllowHeaderAndAPlainDetail(): void
+    {
+        $response = $this->dispatchException(
+            new MethodNotAllowedHttpException(['GET', 'PATCH'], 'No route found for "PUT http://internal/me"'),
+            Request::create('/me', 'PUT'),
+        );
+
+        self::assertSame(405, $response->getStatusCode());
+        self::assertSame('GET, PATCH', $response->headers->get('Allow'));
+        self::assertSame('PUT is not allowed here (allowed: GET, PATCH)', self::body($response)['detail']);
     }
 }

@@ -14,6 +14,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use App\Http\FieldValidationException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 final class UserServiceTest extends TestCase
@@ -89,8 +90,8 @@ final class UserServiceTest extends TestCase
             'username' => 'bob',
             'email' => 'bob@test.com',
             'password' => 'Temp123!',
-            'first_name' => 'Bob',
-            'last_name' => 'Smith',
+            'firstName' => 'Bob',
+            'lastName' => 'Smith',
         ]);
 
         self::assertSame('Bob', $user->getFirstName());
@@ -175,9 +176,9 @@ final class UserServiceTest extends TestCase
     public function testUpdateUserRejectsNonStringFirstName(): void
     {
         $this->expectException(BadRequestHttpException::class);
-        $this->expectExceptionMessageMatches('/first_name/');
+        $this->expectExceptionMessageMatches('/firstName/');
 
-        $this->makeService()->updateUser($this->makeUser(), ['first_name' => 123]);
+        $this->makeService()->updateUser($this->makeUser(), ['firstName' => 123]);
     }
 
     public function testUpdateUserWithRolesCallsSyncRoles(): void
@@ -200,10 +201,12 @@ final class UserServiceTest extends TestCase
         $idp = $this->createMock(IdentityProviderInterface::class);
         $idp->expects(self::never())->method('syncRoles');
 
-        $this->expectException(BadRequestHttpException::class);
-        $this->expectExceptionMessageMatches('/SOME_NEW_ROLE/');
-
-        $this->makeService($idp)->updateUser($user, ['roles' => ['ROLE_USER', 'SOME_NEW_ROLE']]);
+        try {
+            $this->makeService($idp)->updateUser($user, ['roles' => ['ROLE_USER', 'SOME_NEW_ROLE']]);
+            self::fail('Expected a validation error');
+        } catch (FieldValidationException $e) {
+            self::assertSame([['field' => 'roles[1]', 'message' => 'each role must start with ROLE_']], $e->getErrors());
+        }
     }
 
     public function testUpdateUserWithoutRoleChangeDoesNotCallSyncRoles(): void
@@ -259,26 +262,48 @@ final class UserServiceTest extends TestCase
                 $r->firstName === 'Alice' && $r->lastName === 'Smith' && $r->email === null
             ));
 
-        $this->makeService($idp)->updateUser($user, ['first_name' => 'Alice', 'last_name' => 'Smith']);
+        $this->makeService($idp)->updateUser($user, ['firstName' => 'Alice', 'lastName' => 'Smith']);
     }
 
-    public function testSelfUpdateOnlyAllowsPermittedFields(): void
+    public function testSelfUpdateAppliesItsFields(): void
+    {
+        $user = $this->makeUser();
+
+        $this->makeService()->selfUpdate($user, ['firstName' => 'Alice', 'age' => 30]);
+
+        self::assertSame('Alice', $user->getFirstName());
+        self::assertSame(30, $user->getAge());
+    }
+
+    public function testSelfUpdateRefusesRolesAndUsername(): void
     {
         $user = $this->makeUser()->setRoles(['ROLE_USER']);
 
-        // first_name change triggers an idp update, which is fine — but roles/username must not change
-        $idp = $this->createStub(IdentityProviderInterface::class);
-        $em = $this->createStub(EntityManagerInterface::class);
-
-        $this->makeService($idp, $em)->selfUpdate($user, [
-            'first_name' => 'Alice',
-            'roles' => ['ROLE_ADMIN'],
-            'username' => 'hacked',
-        ], null);
+        try {
+            $this->makeService()->selfUpdate($user, [
+                'firstName' => 'Alice',
+                'roles' => ['ROLE_ADMIN'],
+                'username' => 'hacked',
+            ]);
+            self::fail('Expected a validation error');
+        } catch (FieldValidationException $e) {
+            self::assertSame(['roles', 'username'], array_column($e->getErrors(), 'field'));
+        }
 
         self::assertSame(['ROLE_USER'], $user->getRoles());
         self::assertSame('alice', $user->getUsername());
-        self::assertSame('Alice', $user->getFirstName());
+        self::assertNull($user->getFirstName());
+    }
+
+    public function testValidationReportsEveryInvalidField(): void
+    {
+        try {
+            $this->makeService()->updateUser($this->makeUser(), ['email' => 'nope', 'age' => -1, 'lastName' => 5]);
+            self::fail('Expected a validation error');
+        } catch (FieldValidationException $e) {
+            self::assertSame(['email', 'lastName', 'age'], array_column($e->getErrors(), 'field'));
+            self::assertSame('3 fields are invalid', $e->getMessage());
+        }
     }
 
     public function testHandleAvatarUploadRejectsInvalidMimeType(): void
@@ -310,5 +335,32 @@ final class UserServiceTest extends TestCase
 
         self::assertNotNull($user->getProfilePicture());
         self::assertStringEndsWith('.jpg', $user->getProfilePicture());
+    }
+
+    public function testNullClearsANullableFieldAndAbsentLeavesItAlone(): void
+    {
+        $user = $this->makeUser()->setFirstName('Alice')->setLastName('Smith')->setAge(30);
+
+        $this->makeService()->updateUser($user, ['age' => null]);
+
+        self::assertNull($user->getAge());
+        self::assertSame('Alice', $user->getFirstName());
+        self::assertSame('Smith', $user->getLastName());
+    }
+
+    public function testClearingANameClearsItInKeycloakToo(): void
+    {
+        $user = $this->makeUser()->setFirstName('Alice')->setLastName('Smith');
+
+        $idp = $this->createMock(IdentityProviderInterface::class);
+        $idp->expects(self::once())
+            ->method('updateUser')
+            ->with('kc-id', self::callback(fn (IdpUpdateUserRequest $r) =>
+                $r->firstName === '' && $r->lastName === null && $r->email === null
+            ));
+
+        $this->makeService($idp)->updateUser($user, ['firstName' => null]);
+
+        self::assertNull($user->getFirstName());
     }
 }

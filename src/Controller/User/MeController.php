@@ -2,11 +2,15 @@
 
 namespace App\Controller\User;
 
+use App\Http\FieldValidationException;
+use App\Http\RequestBody;
 use App\Repository\ServiceEntryRepository;
 use App\Repository\UserRepository;
 use App\Security\ForwardedIdentity;
 use App\Service\UserProvisioner;
 use App\Service\UserService;
+use App\View\ServiceEntryView;
+use App\View\UserView;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -34,64 +38,45 @@ final class MeController extends AbstractController
             $identity->getEmail(),
         );
 
-        $allowedEntries = $this->serviceEntryRepository->findAccessibleByRoles($identity->getExplicitRoles());
-
-        return $this->json([
-            'user' => $this->serializeUser($user),
-            'services' => array_map(fn ($entry) => [
-                'slug' => $entry->getSlug(),
-                'label' => $entry->getLabel(),
-                'health_url' => $entry->getHealthUrl(),
-                'url' => $entry->getUrl(),
-            ], $allowedEntries),
-        ]);
+        return $this->json(UserView::of($user));
     }
 
-    #[Route('/me', name: 'nexus_user_me_update', methods: ['PUT'])]
+    /** The dashboard cards the caller's roles allow. */
+    #[Route('/me/services', name: 'nexus_user_me_services', methods: ['GET'])]
+    public function services(#[CurrentUser] ForwardedIdentity $identity): JsonResponse
+    {
+        $entries = $this->serviceEntryRepository->findAccessibleByRoles($identity->getExplicitRoles());
+
+        return $this->json(['items' => array_map(ServiceEntryView::card(...), $entries)]);
+    }
+
+    #[Route('/me', name: 'nexus_user_me_update', methods: ['PATCH'])]
     public function update(#[CurrentUser] ForwardedIdentity $identity, Request $request): JsonResponse
     {
-        $user = $this->userRepository->findByIdpId($identity->getUserId());
-        if ($user === null) {
-            throw new NotFoundHttpException('Authenticated user has no local profile');
-        }
+        $user = $this->ownUser($identity);
+        $this->userService->selfUpdate($user, RequestBody::fields($request, UserService::SELF_UPDATE_FIELDS));
 
-        $this->userService->selfUpdate($user, $request->toArray(), null);
-
-        return $this->json(['user' => $this->serializeUser($user)]);
+        return $this->json(UserView::of($user));
     }
 
     #[Route('/me/avatar', name: 'nexus_user_me_avatar_upload', methods: ['POST'])]
     public function uploadAvatar(#[CurrentUser] ForwardedIdentity $identity, Request $request): JsonResponse
     {
-        $user = $this->userRepository->findByIdpId($identity->getUserId());
-        if ($user === null) {
-            throw new NotFoundHttpException('Authenticated user has no local profile');
-        }
+        $user = $this->ownUser($identity);
 
         $avatar = $request->files->get('avatar');
         if ($avatar === null) {
-            throw new \Symfony\Component\HttpKernel\Exception\BadRequestHttpException('No avatar file provided');
+            throw FieldValidationException::single('avatar', 'No avatar file provided');
         }
 
         $this->userService->handleAvatarUpload($user, $avatar);
 
-        return $this->json(['user' => $this->serializeUser($user)]);
+        return $this->json(UserView::of($user));
     }
 
-    private function serializeUser(\App\Entity\User $user): array
+    private function ownUser(ForwardedIdentity $identity): \App\Entity\User
     {
-        return [
-            'id' => (string) $user->getId(),
-            'idp_id' => $user->getIdpId(),
-            'email' => $user->getEmail(),
-            'username' => $user->getUsername(),
-            'first_name' => $user->getFirstName(),
-            'last_name' => $user->getLastName(),
-            'age' => $user->getAge(),
-            'avatar_url' => $user->getProfilePicture() !== null
-                ? '/users/' . $user->getId() . '/avatar'
-                : null,
-            'roles' => $user->getRoles(),
-        ];
+        return $this->userRepository->findByIdpId($identity->getUserId())
+            ?? throw new NotFoundHttpException('Authenticated user has no local profile');
     }
 }
