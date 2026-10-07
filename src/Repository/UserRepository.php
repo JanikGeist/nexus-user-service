@@ -26,18 +26,28 @@ class UserRepository extends ServiceEntityRepository
         return $this->findOneBy(['username' => $username]);
     }
 
-    /** @return User[] */
-    public function search(string $query, int $limit = 20): array
+    /**
+     * One page of users ordered by username, optionally narrowed by a search over
+     * username, email and names.
+     *
+     * @return array{items: User[], total: int}
+     */
+    public function findPage(string $search, int $page, int $pageSize): array
     {
-        $pattern = '%' . $query . '%';
+        $qb = $this->createQueryBuilder('u');
+        if ($search !== '') {
+            $qb->where('u.username LIKE :q OR u.email LIKE :q OR u.firstName LIKE :q OR u.lastName LIKE :q')
+                ->setParameter('q', '%' . addcslashes($search, '%_\\') . '%');
+        }
 
-        return $this->createQueryBuilder('u')
-            ->where('u.username LIKE :q OR u.email LIKE :q OR u.firstName LIKE :q OR u.lastName LIKE :q')
-            ->setParameter('q', $pattern)
-            ->setMaxResults($limit)
-            ->orderBy('u.username', 'ASC')
+        $total = (int) (clone $qb)->select('COUNT(u.id)')->getQuery()->getSingleScalarResult();
+        $items = $qb->orderBy('u.username', 'ASC')
+            ->setFirstResult(($page - 1) * $pageSize)
+            ->setMaxResults($pageSize)
             ->getQuery()
             ->getResult();
+
+        return ['items' => $items, 'total' => $total];
     }
 
     /**

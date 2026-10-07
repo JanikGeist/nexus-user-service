@@ -3,6 +3,7 @@
 namespace App\Service;
 
 use App\Contract\IdpCreateUserRequest;
+use App\Http\FieldValidationException;
 use App\Contract\IdpUpdateUserRequest;
 use App\Contract\IdentityProviderInterface;
 use App\Entity\User;
@@ -10,7 +11,6 @@ use App\Messaging\EventOutbox;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
-use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 
 final class UserService
 {
@@ -27,22 +27,27 @@ final class UserService
         private EventOutbox $outbox,
     ) {}
 
+    /** Fields an admin may set when creating a user (camelCase, as the API takes them). */
+    public const CREATE_FIELDS = ['username', 'email', 'password', 'firstName', 'lastName', 'age', 'roles'];
+    public const CREATE_REQUIRED = ['username', 'email', 'password'];
+
+    /** Fields an admin may change on a user. */
+    public const UPDATE_FIELDS = ['username', 'email', 'firstName', 'lastName', 'age', 'roles'];
+
+    /** Fields users may change on their own profile. */
+    public const SELF_UPDATE_FIELDS = ['email', 'firstName', 'lastName', 'age'];
+
+    /** @param array<string, mixed> $data camelCase fields, already checked against CREATE_FIELDS */
     public function createUser(array $data): User
     {
-        foreach (['username', 'email', 'password'] as $required) {
-            if (empty($data[$required])) {
-                throw new BadRequestHttpException(sprintf('Field "%s" is required', $required));
-            }
-        }
-
-        $this->validateFields($data);
+        $this->validateFields($data, self::CREATE_REQUIRED);
 
         $idpId = $this->idp->createUser(new IdpCreateUserRequest(
             username: $data['username'],
             email: $data['email'],
             temporaryPassword: $data['password'],
-            firstName: $data['first_name'] ?? null,
-            lastName: $data['last_name'] ?? null,
+            firstName: $data['firstName'] ?? null,
+            lastName: $data['lastName'] ?? null,
         ));
 
         $user = (new User())
@@ -50,9 +55,9 @@ final class UserService
             ->setEmail($data['email'])
             ->setUsername($data['username'])
             ->setRoles($data['roles'] ?? [])
-            ->setFirstName($data['first_name'] ?? null)
-            ->setLastName($data['last_name'] ?? null)
-            ->setAge(isset($data['age']) ? $data['age'] : null);
+            ->setFirstName($data['firstName'] ?? null)
+            ->setLastName($data['lastName'] ?? null)
+            ->setAge($data['age'] ?? null);
 
         $this->entityManager->persist($user);
         $this->entityManager->flush();
@@ -64,6 +69,11 @@ final class UserService
         return $user;
     }
 
+    /**
+     * Partial update: a field that is absent stays unchanged, `null` clears a nullable one.
+     *
+     * @param array<string, mixed> $data camelCase fields, already checked against UPDATE_FIELDS
+     */
     public function updateUser(User $user, array $data): void
     {
         $this->validateFields($data);
@@ -79,26 +89,19 @@ final class UserService
         if (isset($data['username'])) {
             $user->setUsername($data['username']);
         }
-        if (array_key_exists('first_name', $data) && $data['first_name'] !== $user->getFirstName()) {
-            $user->setFirstName($data['first_name']);
-            $idpFirstName = $data['first_name'];
+        if (array_key_exists('firstName', $data) && $data['firstName'] !== $user->getFirstName()) {
+            $user->setFirstName($data['firstName']);
+            $idpFirstName = $data['firstName'];
         }
-        if (array_key_exists('last_name', $data) && $data['last_name'] !== $user->getLastName()) {
-            $user->setLastName($data['last_name']);
-            $idpLastName = $data['last_name'];
+        if (array_key_exists('lastName', $data) && $data['lastName'] !== $user->getLastName()) {
+            $user->setLastName($data['lastName']);
+            $idpLastName = $data['lastName'];
         }
         if (array_key_exists('age', $data)) {
             $user->setAge($data['age']);
         }
         $rolesChanged = false;
-        if (isset($data['roles']) && is_array($data['roles'])) {
-            $invalid = array_filter($data['roles'], fn (string $r) => !str_starts_with($r, 'ROLE_'));
-            if (!empty($invalid)) {
-                throw new BadRequestHttpException(sprintf(
-                    'Invalid role(s): "%s". All roles must start with ROLE_',
-                    implode('", "', $invalid),
-                ));
-            }
+        if (isset($data['roles'])) {
             $user->setRoles($data['roles']);
             $rolesChanged = true;
         }
@@ -121,22 +124,55 @@ final class UserService
         $this->entityManager->flush();
     }
 
-    private function validateFields(array $data): void
+    /**
+     * Checks every sent field and reports all problems at once.
+     *
+     * @param array<string, mixed> $data
+     * @param list<string>         $required
+     */
+    private function validateFields(array $data, array $required = []): void
     {
-        if (isset($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL) === false) {
-            throw new BadRequestHttpException('Field "email" must be a valid email address');
+        $errors = [];
+        $fail = static function (string $field, string $message) use (&$errors): void {
+            $errors[] = ['field' => $field, 'message' => $message];
+        };
+
+        foreach ($required as $field) {
+            if (!array_key_exists($field, $data)) {
+                $fail($field, sprintf('%s is required', $field));
+            }
         }
 
-        foreach (['first_name', 'last_name', 'username', 'password'] as $field) {
+        foreach (['username', 'email', 'password'] as $field) {
+            if (array_key_exists($field, $data) && (!is_string($data[$field]) || trim($data[$field]) === '')) {
+                $fail($field, sprintf('%s must be a non-empty string', $field));
+            }
+        }
+        if (isset($data['email']) && is_string($data['email']) && filter_var($data['email'], FILTER_VALIDATE_EMAIL) === false) {
+            $fail('email', 'email must be a valid email address');
+        }
+        foreach (['firstName', 'lastName'] as $field) {
             if (array_key_exists($field, $data) && $data[$field] !== null && !is_string($data[$field])) {
-                throw new BadRequestHttpException(sprintf('Field "%s" must be a string', $field));
+                $fail($field, sprintf('%s must be a string', $field));
+            }
+        }
+        if (array_key_exists('age', $data) && $data['age'] !== null && (!is_int($data['age']) || $data['age'] < 0)) {
+            $fail('age', 'age must be a non-negative integer');
+        }
+        if (array_key_exists('roles', $data)) {
+            if (!is_array($data['roles']) || !array_is_list($data['roles'])) {
+                $fail('roles', 'roles must be an array of role names');
+            } else {
+                foreach ($data['roles'] as $i => $role) {
+                    if (!is_string($role) || !str_starts_with($role, 'ROLE_')) {
+                        $fail(sprintf('roles[%d]', $i), 'each role must start with ROLE_');
+                    }
+                }
             }
         }
 
-        if (array_key_exists('age', $data) && $data['age'] !== null) {
-            if (!is_int($data['age']) || $data['age'] < 0) {
-                throw new BadRequestHttpException('Field "age" must be a non-negative integer');
-            }
+        if ($errors !== []) {
+            throw new FieldValidationException($errors);
         }
     }
 
@@ -154,7 +190,7 @@ final class UserService
     {
         $mimeType = $file->getMimeType();
         if (!in_array($mimeType, self::ALLOWED_MIME_TYPES, true)) {
-            throw new BadRequestHttpException(sprintf(
+            throw FieldValidationException::single('avatar', sprintf(
                 'Invalid avatar type "%s". Allowed: jpeg, png, gif, webp',
                 $mimeType,
             ));
@@ -173,17 +209,20 @@ final class UserService
         $this->entityManager->flush();
     }
 
-    public function selfUpdate(User $user, array $data, ?UploadedFile $avatar): void
+    /** @param array<string, mixed> $data camelCase fields, already checked against SELF_UPDATE_FIELDS */
+    public function selfUpdate(User $user, array $data): void
     {
-        $allowed = ['email', 'first_name', 'last_name', 'age'];
-        $filtered = array_intersect_key($data, array_flip($allowed));
-
-        if (!empty($filtered)) {
-            $this->updateUser($user, $filtered);
+        // The controller already refuses other fields; this keeps roles and
+        // username out of reach even for a caller that skips it.
+        $forbidden = array_diff(array_keys($data), self::SELF_UPDATE_FIELDS);
+        if ($forbidden !== []) {
+            throw new FieldValidationException(array_values(array_map(
+                static fn (string $field) => ['field' => $field, 'message' => sprintf('property %s should not exist', $field)],
+                $forbidden,
+            )));
         }
-
-        if ($avatar !== null) {
-            $this->handleAvatarUpload($user, $avatar);
+        if ($data !== []) {
+            $this->updateUser($user, $data);
         }
     }
 }

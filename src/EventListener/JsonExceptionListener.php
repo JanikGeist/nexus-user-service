@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\EventListener;
 
+use App\Http\FieldValidationException;
 use App\Http\ProblemResponse;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
@@ -52,6 +53,10 @@ final class JsonExceptionListener
                 : 'Something went wrong on our side. Please try again.';
         }
 
-        $event->setResponse(new ProblemResponse($status, $detail, $event->getRequest()));
+        $extensions = $throwable instanceof FieldValidationException
+            ? ['errors' => $throwable->getErrors()]
+            : [];
+
+        $event->setResponse(new ProblemResponse($status, $detail, $event->getRequest(), extensions: $extensions));
     }
 }

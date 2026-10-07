@@ -3,6 +3,7 @@
 namespace App\Tests\EventListener;
 
 use App\EventListener\JsonExceptionListener;
+use App\Http\FieldValidationException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -98,5 +99,18 @@ final class JsonExceptionListenerTest extends TestCase
             'The service is temporarily unavailable. Please try again.',
             self::body($response)['detail'],
         );
+    }
+
+    public function testValidationProblemListsTheFields(): void
+    {
+        $response = $this->dispatchException(new FieldValidationException([
+            ['field' => 'email', 'message' => 'email must be a valid email address'],
+            ['field' => 'age', 'message' => 'age must be a non-negative integer'],
+        ]));
+
+        self::assertSame(400, $response->getStatusCode());
+        $body = self::body($response);
+        self::assertSame('2 fields are invalid', $body['detail']);
+        self::assertSame(['email', 'age'], array_column($body['errors'], 'field'));
     }
 }

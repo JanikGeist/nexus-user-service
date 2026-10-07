@@ -23,6 +23,6 @@ final class RoleController extends AbstractController
     #[Route('/roles', name: 'nexus_user_roles', methods: ['GET'])]
     public function list(): JsonResponse
     {
-        return $this->json(['roles' => $this->idp->listRoles()]);
+        return $this->json(['items' => $this->idp->listRoles()]);
     }
 }
