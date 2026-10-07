@@ -4,54 +4,99 @@ namespace App\Tests\EventListener;
 
 use App\EventListener\JsonExceptionListener;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\ExceptionEvent;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 use Symfony\Component\HttpKernel\KernelInterface;
 
 final class JsonExceptionListenerTest extends TestCase
 {
-    private function dispatchException(\Throwable $throwable): ExceptionEvent
-    {
+    private function dispatchException(
+        \Throwable $throwable,
+        ?Request $request = null,
+        ?LoggerInterface $logger = null,
+    ): Response {
         $kernel = $this->createStub(KernelInterface::class);
-        $event = new ExceptionEvent($kernel, new Request(), HttpKernelInterface::MAIN_REQUEST, $throwable);
-        (new JsonExceptionListener())($event);
-        return $event;
-    }
-
-    public function testReturns404ForNotFound(): void
-    {
-        $event = $this->dispatchException(new NotFoundHttpException('Route not found'));
+        $event = new ExceptionEvent(
+            $kernel,
+            $request ?? Request::create('/users/42'),
+            HttpKernelInterface::MAIN_REQUEST,
+            $throwable,
+        );
+        (new JsonExceptionListener($logger ?? new NullLogger()))($event);
 
         $response = $event->getResponse();
+        self::assertNotNull($response);
+
+        return $response;
+    }
+
+    /** @return array<string, mixed> */
+    private static function body(Response $response): array
+    {
+        return json_decode((string) $response->getContent(), true, flags: JSON_THROW_ON_ERROR);
+    }
+
+    public function testNotFoundIsAProblemWithTheMessageAsDetail(): void
+    {
+        $response = $this->dispatchException(new NotFoundHttpException('User "42" not found'));
+
         self::assertSame(404, $response->getStatusCode());
-        self::assertJson($response->getContent());
-        self::assertStringContainsString('error', $response->getContent());
+        self::assertSame('application/problem+json', $response->headers->get('Content-Type'));
+        self::assertSame([
+            'type' => 'about:blank',
+            'title' => 'Not Found',
+            'status' => 404,
+            'detail' => 'User "42" not found',
+            'instance' => '/users/42',
+        ], self::body($response));
     }
 
-    public function testReturns403ForAccessDenied(): void
+    public function testInstanceIncludesTheStrippedPrefix(): void
     {
-        $event = $this->dispatchException(new AccessDeniedHttpException());
+        $request = Request::create('/me');
+        $request->headers->set('X-Forwarded-Prefix', '/api/user');
 
-        self::assertSame(403, $event->getResponse()->getStatusCode());
+        $response = $this->dispatchException(new NotFoundHttpException('x'), $request);
+
+        self::assertSame('/api/user/me', self::body($response)['instance']);
     }
 
-    public function testReturns500ForUnexpectedException(): void
+    public function testFallsBackToTheStatusPhraseWithoutAMessage(): void
     {
-        $event = $this->dispatchException(new \RuntimeException('Something broke'));
+        $response = $this->dispatchException(new AccessDeniedHttpException());
 
-        $response = $event->getResponse();
+        self::assertSame(403, $response->getStatusCode());
+        self::assertSame('Forbidden', self::body($response)['detail']);
+    }
+
+    public function testHidesAndLogsAnUnexpectedException(): void
+    {
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error');
+
+        $response = $this->dispatchException(new \RuntimeException('SQLSTATE[HY000] secret'), null, $logger);
+
         self::assertSame(500, $response->getStatusCode());
-        $body = json_decode($response->getContent(), true);
-        self::assertSame('Internal server error', $body['error']);
+        $body = self::body($response);
+        self::assertSame('Internal Server Error', $body['title']);
+        self::assertStringNotContainsString('SQLSTATE', (string) $response->getContent());
     }
 
-    public function testResponseIsJson(): void
+    public function testHidesTheMessageOfADeliberate5xx(): void
     {
-        $event = $this->dispatchException(new NotFoundHttpException());
+        $response = $this->dispatchException(new ServiceUnavailableHttpException(null, 'keycloak at 10.0.0.3 down'));
 
-        self::assertSame('application/json', $event->getResponse()->headers->get('Content-Type'));
+        self::assertSame(503, $response->getStatusCode());
+        self::assertSame(
+            'The service is temporarily unavailable. Please try again.',
+            self::body($response)['detail'],
+        );
     }
 }

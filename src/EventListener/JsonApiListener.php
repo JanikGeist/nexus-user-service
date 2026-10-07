@@ -3,7 +3,7 @@
 namespace App\EventListener;
 
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use App\Http\ProblemResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
@@ -37,9 +37,10 @@ final class JsonApiListener
 
         $contentType = $request->headers->get('Content-Type', '');
         if (!str_contains($contentType, 'application/json')) {
-            $event->setResponse(new JsonResponse(
-                ['error' => 'Content-Type must be application/json'],
+            $event->setResponse(new ProblemResponse(
                 Response::HTTP_UNSUPPORTED_MEDIA_TYPE,
+                'Content-Type must be application/json',
+                $request,
             ));
         }
     }
