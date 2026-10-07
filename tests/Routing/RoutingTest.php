@@ -2,21 +2,27 @@
 
 namespace App\Tests\Routing;
 
-use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\Routing\AttributeRouteControllerLoader;
+use Symfony\Component\Config\FileLocator;
 use Symfony\Component\Routing\Exception\MethodNotAllowedException;
-use Symfony\Component\Routing\RouterInterface;
+use Symfony\Component\Routing\Loader\AttributeDirectoryLoader;
+use Symfony\Component\Routing\Matcher\UrlMatcher;
+use Symfony\Component\Routing\RequestContext;
 
-/** The update routes are PATCH (partial update); PUT must not route anywhere. */
-final class RoutingTest extends KernelTestCase
+/**
+ * The update routes are PATCH (partial update); PUT must not route anywhere.
+ * Matches against the controllers' own #[Route] attributes, without booting
+ * the kernel (CI runs with an empty .env).
+ */
+final class RoutingTest extends TestCase
 {
-    private function router(string $method): RouterInterface
+    private function router(string $method): UrlMatcher
     {
-        self::bootKernel();
-        /** @var RouterInterface $router */
-        $router = self::getContainer()->get('router');
-        $router->getContext()->setMethod($method);
+        $loader = new AttributeDirectoryLoader(new FileLocator(), new AttributeRouteControllerLoader());
+        $routes = $loader->load(__DIR__ . '/../../src/Controller', 'attribute');
 
-        return $router;
+        return new UrlMatcher($routes, new RequestContext(method: $method));
     }
 
     /** @return iterable<string, array{string, string}> */
