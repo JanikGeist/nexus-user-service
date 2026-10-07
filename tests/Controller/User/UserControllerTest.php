@@ -8,20 +8,17 @@ use App\Http\FieldValidationException;
 use App\Repository\UserRepository;
 use App\Service\UserService;
 use PHPUnit\Framework\TestCase;
-use Psr\Container\ContainerInterface;
+use App\Contract\IdentityProviderInterface;
 use Symfony\Component\HttpFoundation\Request;
 
 final class UserControllerTest extends TestCase
 {
-    private function controller(UserRepository $users): UserController
+    use ControllerTestHelpers;
+
+    private function controller(UserRepository $users, ?IdentityProviderInterface $idp = null): UserController
     {
-        // The list action never touches the (final) service, so it is built without its dependencies.
-        $service = (new \ReflectionClass(UserService::class))->newInstanceWithoutConstructor();
-        $controller = new UserController($users, $service);
-        // AbstractController::json() falls back to a plain JsonResponse without a serializer.
-        $container = $this->createStub(ContainerInterface::class);
-        $container->method('has')->willReturn(false);
-        $controller->setContainer($container);
+        $controller = new UserController($users, $this->userService($users, $idp));
+        $this->wire($controller, true);
 
         return $controller;
     }
@@ -56,6 +53,8 @@ final class UserControllerTest extends TestCase
         yield 'page 0' => [['page' => '0'], 'page'];
         yield 'page not a number' => [['page' => 'x'], 'page'];
         yield 'pageSize over 100' => [['pageSize' => '101'], 'pageSize'];
+        yield 'page over a million' => [['page' => '1000001'], 'page'];
+        yield 'page that overflows an int' => [['page' => '99999999999999999999'], 'page'];
     }
 
     #[\PHPUnit\Framework\Attributes\DataProvider('badPaging')]
@@ -70,5 +69,45 @@ final class UserControllerTest extends TestCase
         } catch (FieldValidationException $e) {
             self::assertSame($field, $e->getErrors()[0]['field']);
         }
+    }
+
+    public function testCreateRequiresUsernameEmailAndPassword(): void
+    {
+        $idp = $this->createMock(IdentityProviderInterface::class);
+        $idp->expects(self::never())->method('createUser');
+
+        try {
+            $this->controller($this->createStub(UserRepository::class), $idp)
+                ->create(self::jsonRequest('POST', ['username' => 'bob', 'first_name' => 'Bob']));
+            self::fail('Expected a validation error');
+        } catch (FieldValidationException $e) {
+            self::assertSame(['first_name', 'email', 'password'], array_column($e->getErrors(), 'field'));
+        }
+    }
+
+    public function testCreateReturns201WithTheUser(): void
+    {
+        $idp = $this->createStub(IdentityProviderInterface::class);
+        $idp->method('createUser')->willReturn('kc-new');
+
+        $response = $this->controller($this->createStub(UserRepository::class), $idp)->create(self::jsonRequest('POST', [
+            'username' => 'bob', 'email' => 'bob@x.y', 'password' => 'Temp123!', 'firstName' => 'Bob', 'roles' => ['ROLE_USER'],
+        ]));
+
+        self::assertSame(201, $response->getStatusCode());
+        self::assertSame(['kc-new', 'Bob'], [self::body($response)['idpId'], self::body($response)['firstName']]);
+    }
+
+    public function testAdminPatchMayChangeRolesButNotThePassword(): void
+    {
+        $user = (new User())->setIdpId('kc-1')->setEmail('a@b.c')->setUsername('alice')->setRoles(['ROLE_USER']);
+        $users = $this->createStub(UserRepository::class);
+        $users->method('find')->willReturn($user);
+
+        $body = self::body($this->controller($users)->update('id-1', self::jsonRequest('PATCH', ['roles' => ['ROLE_USER', 'ROLE_ADMIN']])));
+        self::assertSame(['ROLE_USER', 'ROLE_ADMIN'], $body['roles']);
+
+        $this->expectException(FieldValidationException::class);
+        $this->controller($users)->update('id-1', self::jsonRequest('PATCH', ['password' => 'x']));
     }
 }
