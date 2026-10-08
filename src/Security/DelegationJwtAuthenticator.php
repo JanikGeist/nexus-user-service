@@ -22,9 +22,14 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 /**
  * Authenticates service-to-service calls using HMAC-signed delegation JWTs.
  * These arrive as Bearer tokens on direct Docker-network requests (not via Traefik).
+ *
+ * Every identity it creates carries ROLE_SERVICE, which security.yaml requires on
+ * /internal; no other authenticator grants it.
  */
 final class DelegationJwtAuthenticator extends AbstractAuthenticator
 {
+    public const ROLE_SERVICE = 'ROLE_SERVICE';
+
     private Configuration $config;
 
     /** @var string[] */
@@ -85,7 +90,10 @@ final class DelegationJwtAuthenticator extends AbstractAuthenticator
         $email = $token->claims()->get('email', '');
         $roles = $token->claims()->get('roles', []);
 
-        $identity = new ForwardedIdentity($userId, $userId, $email, $roles);
+        $roles = is_array($roles) ? $roles : [];
+        $roles[] = self::ROLE_SERVICE;
+
+        $identity = new ForwardedIdentity($userId, $userId, $email, array_values(array_unique($roles)));
 
         return new SelfValidatingPassport(
             new UserBadge($userId, fn () => $identity),
