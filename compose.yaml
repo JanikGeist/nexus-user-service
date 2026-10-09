@@ -12,6 +12,8 @@ services:
       KEYCLOAK_ADMIN_CLIENT_ID: ${KEYCLOAK_ADMIN_CLIENT_ID:-nexus-user-admin}
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set KEYCLOAK_ADMIN_CLIENT_SECRET in .env (the nexus-user-admin client secret in Keycloak)}
       AVATAR_STORAGE_PATH: ${AVATAR_STORAGE_PATH:-/var/storage/avatars}
+      INTERNAL_JWT_ISSUER: ${INTERNAL_JWT_ISSUER:?set INTERNAL_JWT_ISSUER in .env (the same value in every service)}
+      ALLOWED_CALLERS: ${ALLOWED_CALLERS:?set ALLOWED_CALLERS in .env (the services that may call /internal, comma-separated)}
     volumes:
       - avatar-storage:/var/storage/avatars
     networks:
