@@ -18,6 +18,9 @@ security:
 
     access_control:
         - { path: ^/health, roles: PUBLIC_ACCESS }
+        # Service-to-service only: ROLE_SERVICE is granted by DelegationJwtAuthenticator alone,
+        # never by forwarded (browser) identities.
+        - { path: ^/internal(/|$), roles: ROLE_SERVICE }
         - { path: ^/, roles: IS_AUTHENTICATED_FULLY }
 
     role_hierarchy:

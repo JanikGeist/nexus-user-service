@@ -104,6 +104,18 @@ final class DelegationJwtAuthenticatorTest extends TestCase
         self::assertContains('ROLE_USER', $user->getRoles());
     }
 
+    /** security.yaml requires ROLE_SERVICE on /internal; only this authenticator grants it. */
+    public function testIdentityCarriesRoleService(): void
+    {
+        $auth = $this->createAuthenticator();
+        $token = $this->mintToken('user-42', 'alice@example.com', [], 'nexus-sharing');
+
+        $request = new Request();
+        $request->headers->set('Authorization', 'Bearer ' . $token);
+
+        self::assertContains(DelegationJwtAuthenticator::ROLE_SERVICE, $auth->authenticate($request)->getUser()->getRoles());
+    }
+
     public function testAuthenticateRejectsInvalidSignature(): void
     {
         $auth = $this->createAuthenticator();

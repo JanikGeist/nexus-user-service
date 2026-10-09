@@ -106,6 +106,19 @@ final class ForwardedIdentityAuthenticatorTest extends TestCase
         self::assertNotContains('uma_authorization', $user->getRoles());
     }
 
+    /** ROLE_SERVICE opens /internal and is reserved for delegation JWTs. */
+    public function testRoleServiceCannotBeForwarded(): void
+    {
+        $request = new Request();
+        $request->headers->set('X-Auth-Request-User', 'idp-1');
+        $request->headers->set('X-Auth-Request-Groups', 'role:ROLE_SERVICE,role:ROLE_ADMIN');
+
+        $user = $this->authenticator->authenticate($request)->getUser();
+
+        self::assertNotContains('ROLE_SERVICE', $user->getRoles());
+        self::assertContains('ROLE_ADMIN', $user->getRoles());
+    }
+
     public function testOauth2ProxyRolePrefixIsStripped(): void
     {
         $request = new Request();

@@ -86,6 +86,8 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
      * Strips the "role:" prefix oauth2-proxy adds to Keycloak realm roles, then
      * keeps only application roles (ROLE_* prefix), discarding Keycloak system
      * roles such as offline_access, default-roles-nexus, uma_authorization.
+     * ROLE_SERVICE is dropped too: it is reserved for delegation JWTs (/internal),
+     * so not even a Keycloak role of that name can reach internal routes.
      */
     private function filterRoles(array $roles): array
     {
@@ -94,7 +96,10 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
             $roles,
         );
 
-        return array_values(array_filter($stripped, fn (string $r) => str_starts_with($r, 'ROLE_')));
+        return array_values(array_filter(
+            $stripped,
+            fn (string $r) => str_starts_with($r, 'ROLE_') && $r !== DelegationJwtAuthenticator::ROLE_SERVICE,
+        ));
     }
 
     public function start(Request $request, ?AuthenticationException $authException = null): Response
