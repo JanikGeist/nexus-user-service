@@ -31,4 +31,11 @@ RUN mkdir -p var/cache var/log var/share /var/storage/avatars \
     && touch .env
 
 USER www-data
+# php-fpm's master reaps its own workers, so it stays PID 1 (no tini). SIGQUIT
+# lets it finish running requests; Docker's default SIGTERM drops them.
+STOPSIGNAL SIGQUIT
+HEALTHCHECK --interval=30s --timeout=3s --start-period=10s --retries=3 \
+  CMD php -r 'exit(@fsockopen("127.0.0.1", 9000) ? 0 : 1);'
+# Migrations run once per deploy, as a one-off container before `up -d`
+# (`docker compose run --rm --no-deps nexus-user-app php bin/console doctrine:migrations:migrate --no-interaction`).
 CMD ["php-fpm"]

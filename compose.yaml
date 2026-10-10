@@ -16,6 +16,12 @@ services:
       - avatar-storage:/var/storage/avatars
     networks:
       - nexus-net
+    # No capabilities and no privilege escalation; both containers run as non-root
+    # users (www-data, nginx). The root filesystem is read-only in production
+    # (compose.prod.yaml).
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
     logging:
       options:
         max-size: "50m"
@@ -27,7 +33,9 @@ services:
           cpus: "0.5"
 
   nexus-user-web:
-    image: nginx:1.27-alpine
+    # Runs as uid 101; it can still listen on port 80, because Docker lets
+    # unprivileged processes bind low ports inside a container.
+    image: nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
     depends_on:
       - nexus-user-app
     volumes:
@@ -36,6 +44,15 @@ services:
       nexus-net:
         aliases:
           - nexus-user
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    healthcheck:
+      test: ["CMD", "wget", "-qO/dev/null", "http://127.0.0.1/health"]
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
     logging:
       options:
         max-size: "20m"
