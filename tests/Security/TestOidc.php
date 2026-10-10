@@ -20,7 +20,7 @@ final class TestOidc implements JwksProvider
     /** @var array<string, string> */
     private array $publicJwk;
 
-    public function __construct()
+    public function __construct(private readonly string $kid = 'test')
     {
         $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048]);
         openssl_pkey_export($key, $privateKey);
@@ -28,7 +28,7 @@ final class TestOidc implements JwksProvider
         $rsa = openssl_pkey_get_details($key)['rsa'];
         $b64 = fn (string $bin) => rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
         $this->publicJwk = [
-            'kid' => 'test', 'kty' => 'RSA', 'alg' => 'RS256', 'use' => 'sig',
+            'kid' => $this->kid, 'kty' => 'RSA', 'alg' => 'RS256', 'use' => 'sig',
             'n' => $b64($rsa['n']), 'e' => $b64($rsa['e']),
         ];
     }
@@ -44,9 +44,22 @@ final class TestOidc implements JwksProvider
      */
     public function token(string $sub, array $roles = ['ROLE_USER'], array $claims = []): string
     {
+        return $this->sign($this->claims($sub, $roles, $claims));
+    }
+
+    /**
+     * The claims token() signs, for tests that need to drop one.
+     *
+     * @param list<string>        $roles
+     * @param array<string, mixed> $claims
+     *
+     * @return array<string, mixed>
+     */
+    public function claims(string $sub, array $roles = ['ROLE_USER'], array $claims = []): array
+    {
         $now = time();
 
-        return JWT::encode([
+        return [
             'typ' => 'Bearer',
             'sub' => $sub,
             'iss' => self::ISSUER,
@@ -57,6 +70,12 @@ final class TestOidc implements JwksProvider
             'preferred_username' => $sub,
             'realm_access' => ['roles' => $roles],
             ...$claims,
-        ], $this->privateKey, 'RS256', 'test');
+        ];
+    }
+
+    /** @param array<string, mixed> $payload */
+    public function sign(array $payload): string
+    {
+        return JWT::encode($payload, $this->privateKey, 'RS256', $this->kid);
     }
 }
