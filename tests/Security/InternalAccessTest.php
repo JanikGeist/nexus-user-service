@@ -4,6 +4,7 @@ namespace App\Tests\Security;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Security\AccessTokenVerifier;
 use Lcobucci\JWT\Configuration;
 use Lcobucci\JWT\Signer\Hmac\Sha256;
 use Lcobucci\JWT\Signer\Key\InMemory;
@@ -34,12 +35,16 @@ final class InternalAccessTest extends WebTestCase
         'KEYCLOAK_REALM' => 'nexus',
         'KEYCLOAK_ADMIN_CLIENT_ID' => 'test',
         'KEYCLOAK_ADMIN_CLIENT_SECRET' => 'test',
+        'OIDC_ISSUER' => TestOidc::ISSUER,
+        'OIDC_JWKS_URL' => 'http://keycloak.invalid/certs',
     ];
 
     /** @var array<string, array{mixed, mixed}> */
     private array $previousEnv = [];
 
     private KernelBrowser $client;
+
+    private static ?TestOidc $oidc = null;
 
     protected function setUp(): void
     {
@@ -59,6 +64,12 @@ final class InternalAccessTest extends WebTestCase
         $repository->method('findByUsername')->willReturn($user);
         $repository->method('findByIdpId')->willReturn($user);
         static::getContainer()->set(UserRepository::class, $repository);
+        // Tokens from the local test issuer instead of Keycloak's JWKS (TKT-126).
+        self::$oidc ??= new TestOidc();
+        static::getContainer()->set(
+            AccessTokenVerifier::class,
+            new AccessTokenVerifier(self::$oidc, TestOidc::ISSUER, TestOidc::AUDIENCE),
+        );
     }
 
     protected function tearDown(): void
@@ -91,8 +102,12 @@ final class InternalAccessTest extends WebTestCase
     public function testForwardedIdentityIsRefused(string $path): void
     {
         $this->client->request('GET', $path, server: [
+            // A real admin session, even one whose token lists ROLE_SERVICE, never reaches /internal.
+            'HTTP_X_AUTH_REQUEST_ACCESS_TOKEN' => self::$oidc->token(
+                'cd816a5e-d519-4009-b111-ae5893144cf4',
+                ['ROLE_ADMIN', 'ROLE_USER', 'ROLE_SERVICE'],
+            ),
             'HTTP_X_AUTH_REQUEST_USER' => 'cd816a5e-d519-4009-b111-ae5893144cf4',
-            'HTTP_X_AUTH_REQUEST_GROUPS' => 'role:ROLE_ADMIN,role:ROLE_USER,role:ROLE_SERVICE',
         ]);
 
         self::assertResponseStatusCodeSame(403);

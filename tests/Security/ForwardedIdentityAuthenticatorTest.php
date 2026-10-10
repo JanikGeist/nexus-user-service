@@ -2,146 +2,157 @@
 
 namespace App\Tests\Security;
 
+use App\Security\AccessTokenVerifier;
 use App\Security\ForwardedIdentity;
 use App\Security\ForwardedIdentityAuthenticator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 
 final class ForwardedIdentityAuthenticatorTest extends TestCase
 {
+    private static TestOidc $oidc;
     private ForwardedIdentityAuthenticator $authenticator;
+
+    public static function setUpBeforeClass(): void
+    {
+        self::$oidc = new TestOidc();
+    }
 
     protected function setUp(): void
     {
-        $this->authenticator = new ForwardedIdentityAuthenticator();
+        $this->authenticator = new ForwardedIdentityAuthenticator(
+            new AccessTokenVerifier(self::$oidc, TestOidc::ISSUER, TestOidc::AUDIENCE),
+        );
     }
 
-    public function testSupportsRequestWithUserIdHeader(): void
+    private function request(array $headers): Request
     {
         $request = new Request();
-        $request->headers->set('X-Auth-Request-User', 'abc-123');
+        foreach ($headers as $name => $value) {
+            $request->headers->set($name, $value);
+        }
 
-        self::assertTrue($this->authenticator->supports($request));
+        return $request;
     }
 
-    public function testDoesNotSupportRequestWithoutUserIdHeader(): void
+    public function testSupportsRequestWithToken(): void
     {
-        $request = new Request();
-
-        self::assertFalse($this->authenticator->supports($request));
+        self::assertTrue($this->authenticator->supports($this->request(['X-Auth-Request-Access-Token' => 'x'])));
     }
 
-    public function testAuthenticateCreatesForwardedIdentity(): void
+    public function testSupportsIdentityHeadersAloneSoTheyAreRefused(): void
     {
-        $request = new Request();
-        $request->headers->set('X-Auth-Request-User', 'idp-42');
-        $request->headers->set('X-Auth-Request-Preferred-Username', 'alice');
-        $request->headers->set('X-Auth-Request-Email', 'alice@example.com');
-        $request->headers->set('X-Auth-Request-Groups', 'ROLE_USER,ROLE_ADMIN');
+        self::assertTrue($this->authenticator->supports($this->request(['X-Auth-Request-User' => 'abc-123'])));
+    }
 
-        $passport = $this->authenticator->authenticate($request);
+    public function testDoesNotSupportAnonymousRequest(): void
+    {
+        self::assertFalse($this->authenticator->supports(new Request()));
+    }
+
+    public function testForgedIdentityHeadersWithoutTokenAreRefused(): void
+    {
+        $this->expectException(AuthenticationException::class);
+        $this->expectExceptionMessage('Missing access token');
+
+        $this->authenticator->authenticate($this->request([
+            'X-Auth-Request-User' => 'idp-42',
+            'X-Auth-Request-Groups' => 'role:ROLE_ADMIN',
+        ]));
+    }
+
+    public function testAuthenticateTakesTheIdentityFromTheToken(): void
+    {
+        $passport = $this->authenticator->authenticate($this->request([
+            'X-Auth-Request-Access-Token' => self::$oidc->token('idp-42', ['ROLE_USER', 'ROLE_ADMIN']),
+            'X-Auth-Request-User' => 'idp-42',
+        ]));
         $user = $passport->getUser();
 
         self::assertInstanceOf(ForwardedIdentity::class, $user);
         self::assertSame('idp-42', $user->getUserIdentifier());
-        self::assertSame('alice@example.com', $user->getEmail());
+        self::assertSame('idp-42@example.test', $user->getEmail());
+        self::assertSame('idp-42', $user->getUsername());
         self::assertContains('ROLE_USER', $user->getRoles());
         self::assertContains('ROLE_ADMIN', $user->getRoles());
     }
 
-    public function testAuthenticateWithEmptyIdThrows(): void
+    public function testRolesComeFromTheTokenNotTheGroupsHeader(): void
     {
-        $request = new Request();
-        $request->headers->set('X-Auth-Request-User', '');
+        $user = $this->authenticator->authenticate($this->request([
+            'X-Auth-Request-Access-Token' => self::$oidc->token('idp-42', ['ROLE_USER']),
+            'X-Auth-Request-Groups' => 'role:ROLE_ADMIN',
+        ]))->getUser();
 
-        $this->expectException(AuthenticationException::class);
-        $this->expectExceptionMessage('Missing X-Auth-Request-User');
-
-        $this->authenticator->authenticate($request);
+        self::assertNotContains('ROLE_ADMIN', $user->getRoles());
     }
 
-    public function testAuthenticateWithEmptyRolesStillWorks(): void
+    public function testIdentityHeaderNamingSomeoneElseIsRefused(): void
     {
-        $request = new Request();
-        $request->headers->set('X-Auth-Request-User', 'idp-99');
-        $request->headers->set('X-Auth-Request-Email', 'test@example.com');
+        $this->expectException(AuthenticationException::class);
 
-        $passport = $this->authenticator->authenticate($request);
-        $user = $passport->getUser();
+        $this->authenticator->authenticate($this->request([
+            'X-Auth-Request-Access-Token' => self::$oidc->token('idp-42'),
+            'X-Auth-Request-User' => 'idp-99',
+        ]));
+    }
+
+    public static function invalidClaims(): iterable
+    {
+        yield 'another audience' => [['aud' => 'oauth2-proxy']];
+        yield 'another issuer' => [['iss' => 'http://evil.test/realms/nexus']];
+        yield 'expired' => [['exp' => time() - 120]];
+        yield 'an ID token' => [['typ' => 'ID']];
+    }
+
+    #[DataProvider('invalidClaims')]
+    public function testInvalidTokenIsRefused(array $claims): void
+    {
+        $this->expectException(AuthenticationException::class);
+
+        $this->authenticator->authenticate($this->request([
+            'X-Auth-Request-Access-Token' => self::$oidc->token('idp-42', ['ROLE_USER'], $claims),
+        ]));
+    }
+
+    public function testTokenFromAnotherKeyIsRefused(): void
+    {
+        $this->expectException(AuthenticationException::class);
+
+        $this->authenticator->authenticate($this->request([
+            'X-Auth-Request-Access-Token' => (new TestOidc())->token('idp-42'),
+        ]));
+    }
+
+    public function testSystemRolesAndRoleServiceAreFilteredOut(): void
+    {
+        $user = $this->authenticator->authenticate($this->request([
+            'X-Auth-Request-Access-Token' => self::$oidc->token(
+                'idp-42',
+                ['ROLE_USER', 'offline_access', 'default-roles-nexus', 'ROLE_SERVICE'],
+            ),
+        ]))->getUser();
 
         self::assertSame(['ROLE_USER'], $user->getRoles());
     }
 
     public function testOnAuthenticationFailureReturns401(): void
     {
-        $request = new Request();
-        $exception = new AuthenticationException('test error');
+        $response = $this->authenticator->onAuthenticationFailure(
+            new Request(),
+            new AuthenticationException('Missing access token'),
+        );
 
-        $response = $this->authenticator->onAuthenticationFailure($request, $exception);
-
-        self::assertSame(401, $response->getStatusCode());
+        self::assertSame(Response::HTTP_UNAUTHORIZED, $response->getStatusCode());
     }
 
     public function testOnAuthenticationSuccessReturnsNull(): void
     {
-        $request = new Request();
         $token = $this->createStub(\Symfony\Component\Security\Core\Authentication\Token\TokenInterface::class);
 
-        self::assertNull($this->authenticator->onAuthenticationSuccess($request, $token, 'main'));
-    }
-
-    public function testSystemRolesAreFilteredOut(): void
-    {
-        $request = new Request();
-        $request->headers->set('X-Auth-Request-User', 'idp-1');
-        $request->headers->set('X-Auth-Request-Groups', '["offline_access","default-roles-nexus","uma_authorization","ROLE_USER","ROLE_ADMIN"]');
-
-        $user = $this->authenticator->authenticate($request)->getUser();
-
-        self::assertContains('ROLE_USER', $user->getRoles());
-        self::assertContains('ROLE_ADMIN', $user->getRoles());
-        self::assertNotContains('offline_access', $user->getRoles());
-        self::assertNotContains('default-roles-nexus', $user->getRoles());
-        self::assertNotContains('uma_authorization', $user->getRoles());
-    }
-
-    /** ROLE_SERVICE opens /internal and is reserved for delegation JWTs. */
-    public function testRoleServiceCannotBeForwarded(): void
-    {
-        $request = new Request();
-        $request->headers->set('X-Auth-Request-User', 'idp-1');
-        $request->headers->set('X-Auth-Request-Groups', 'role:ROLE_SERVICE,role:ROLE_ADMIN');
-
-        $user = $this->authenticator->authenticate($request)->getUser();
-
-        self::assertNotContains('ROLE_SERVICE', $user->getRoles());
-        self::assertContains('ROLE_ADMIN', $user->getRoles());
-    }
-
-    public function testOauth2ProxyRolePrefixIsStripped(): void
-    {
-        $request = new Request();
-        $request->headers->set('X-Auth-Request-User', 'idp-1');
-        $request->headers->set('X-Auth-Request-Groups', 'role:ROLE_ADMIN,role:ROLE_USER,role:offline_access');
-
-        $user = $this->authenticator->authenticate($request)->getUser();
-
-        self::assertContains('ROLE_ADMIN', $user->getRoles());
-        self::assertContains('ROLE_USER', $user->getRoles());
-        self::assertNotContains('role:ROLE_ADMIN', $user->getRoles());
-        self::assertNotContains('offline_access', $user->getRoles());
-    }
-
-    public function testUsernameIsExposedOnIdentity(): void
-    {
-        $request = new Request();
-        $request->headers->set('X-Auth-Request-User', 'idp-7');
-        $request->headers->set('X-Auth-Request-Preferred-Username', 'alice');
-
-        $user = $this->authenticator->authenticate($request)->getUser();
-
-        self::assertInstanceOf(ForwardedIdentity::class, $user);
-        self::assertSame('alice', $user->getUsername());
+        self::assertNull($this->authenticator->onAuthenticationSuccess(new Request(), $token, 'main'));
     }
 }

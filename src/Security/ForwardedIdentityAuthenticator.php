@@ -14,34 +14,50 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
 use Symfony\Component\Security\Http\EntryPoint\AuthenticationEntryPointInterface;
 
 /**
- * Authenticates requests using X-Auth-Request-* headers injected by Traefik's
- * forwardAuth middleware (backed by oauth2-proxy). These headers are guaranteed
- * to be present on protected routes (Traefik strips any externally-supplied
- * X-Auth-Request-* headers before injecting validated ones).
+ * Authenticates user requests by the Keycloak access token oauth2-proxy passes
+ * along as X-Auth-Request-Access-Token (TKT-126), verified against the realm's
+ * keys; the identity and roles come from its claims. The X-Auth-Request-* headers
+ * alone are not trusted any more (a container on the network could send them):
+ * a request with them but without a valid token is refused, and so is one whose
+ * X-Auth-Request-User names someone else than the token.
  *
- * X-Auth-Request-User carries the Keycloak sub (UUID) — the canonical user ID.
+ * The Keycloak sub (UUID) is the canonical user ID.
  */
 final class ForwardedIdentityAuthenticator extends AbstractAuthenticator implements AuthenticationEntryPointInterface
 {
+    public const ACCESS_TOKEN_HEADER = 'X-Auth-Request-Access-Token';
+
+    public function __construct(private readonly AccessTokenVerifier $verifier) {}
+
     public function supports(Request $request): ?bool
     {
-        return $request->headers->has('X-Auth-Request-User');
+        // Identity headers without a token are claimed here too, so they get a 401.
+        return $request->headers->has(self::ACCESS_TOKEN_HEADER)
+            || $request->headers->has('X-Auth-Request-User');
     }
 
     public function authenticate(Request $request): Passport
     {
-        $userId = $request->headers->get('X-Auth-Request-User', '');
-        $username = $request->headers->get('X-Auth-Request-Preferred-Username', '');
-        $email = $request->headers->get('X-Auth-Request-Email', '');
-        $rolesHeader = $request->headers->get('X-Auth-Request-Groups', '');
-
-        if ($userId === '') {
-            throw new AuthenticationException('Missing X-Auth-Request-User header');
+        $token = (string) $request->headers->get(self::ACCESS_TOKEN_HEADER, '');
+        if ($token === '') {
+            throw new AuthenticationException('Missing access token');
         }
 
-        $roles = $this->parseRoles($rolesHeader);
+        $claims = $this->verifier->verify($token);
+        $userId = $claims['sub'];
 
-        $identity = new ForwardedIdentity($userId, $username, $email, $roles);
+        $claimedUser = $request->headers->get('X-Auth-Request-User');
+        if ($claimedUser !== null && $claimedUser !== $userId) {
+            throw new AuthenticationException("Identity headers don't match the token");
+        }
+
+        $realmRoles = $claims['realm_access']['roles'] ?? [];
+        $identity = new ForwardedIdentity(
+            $userId,
+            is_string($claims['preferred_username'] ?? null) ? $claims['preferred_username'] : '',
+            is_string($claims['email'] ?? null) ? $claims['email'] : '',
+            $this->filterRoles(is_array($realmRoles) ? array_filter($realmRoles, 'is_string') : []),
+        );
 
         return new SelfValidatingPassport(
             new UserBadge($userId, fn () => $identity),
@@ -60,44 +76,16 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
     }
 
     /**
-     * Parses the X-Auth-Request-Groups header which may arrive in different formats:
-     * - oauth2-proxy keycloak-oidc realm roles: "role:ROLE_ADMIN,role:ROLE_USER"
-     * - JSON array: '["ROLE_ADMIN","ROLE_USER"]'
-     * - Comma-separated: "ROLE_ADMIN,ROLE_USER"
-     */
-    private function parseRoles(string $header): array
-    {
-        $header = trim($header);
-        if ($header === '' || $header === '[]') {
-            return [];
-        }
-
-        // Try JSON first
-        $decoded = json_decode($header, true);
-        if (is_array($decoded)) {
-            return $this->filterRoles(array_map('trim', $decoded));
-        }
-
-        // Comma-separated
-        return $this->filterRoles(array_map('trim', explode(',', $header)));
-    }
-
-    /**
-     * Strips the "role:" prefix oauth2-proxy adds to Keycloak realm roles, then
-     * keeps only application roles (ROLE_* prefix), discarding Keycloak system
+     * Keeps only application roles (ROLE_* prefix) of the token's realm roles,
+     * discarding Keycloak system
      * roles such as offline_access, default-roles-nexus, uma_authorization.
      * ROLE_SERVICE is dropped too: it is reserved for delegation JWTs (/internal),
      * so not even a Keycloak role of that name can reach internal routes.
      */
     private function filterRoles(array $roles): array
     {
-        $stripped = array_map(
-            fn (string $r) => str_starts_with($r, 'role:') ? substr($r, 5) : $r,
-            $roles,
-        );
-
         return array_values(array_filter(
-            $stripped,
+            $roles,
             fn (string $r) => str_starts_with($r, 'ROLE_') && $r !== DelegationJwtAuthenticator::ROLE_SERVICE,
         ));
     }

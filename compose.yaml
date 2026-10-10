@@ -13,6 +13,10 @@ services:
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set KEYCLOAK_ADMIN_CLIENT_SECRET in .env (the nexus-user-admin client secret in Keycloak)}
       AVATAR_STORAGE_PATH: ${AVATAR_STORAGE_PATH:-/var/storage/avatars}
       INTERNAL_JWT_ISSUER: ${INTERNAL_JWT_ISSUER:?set INTERNAL_JWT_ISSUER in .env (the same value in every service)}
+      # Keycloak access tokens on user requests (TKT-126): the issuer the browser sees
+      # and the in-network JWKS.
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env (e.g. https://auth.<domain>/realms/nexus)}
+      OIDC_JWKS_URL: ${OIDC_JWKS_URL:-http://keycloak:8080/realms/nexus/protocol/openid-connect/certs}
       ALLOWED_CALLERS: ${ALLOWED_CALLERS:?set ALLOWED_CALLERS in .env (the services that may call /internal, comma-separated)}
     volumes:
       - avatar-storage:/var/storage/avatars
