@@ -124,10 +124,10 @@ final class InternalAccessTest extends WebTestCase
         $now = new \DateTimeImmutable();
 
         return $config->builder()
+            ->issuedBy('http://auth.localhost')
+            ->permittedFor('nexus-user')
             ->issuedAt($now)
             ->expiresAt($now->modify('+60 seconds'))
-            ->relatedTo('svc-user')
-            ->withClaim('roles', [])
             ->withClaim('caller', $caller)
             ->getToken($config->signer(), $config->signingKey())
             ->toString();
