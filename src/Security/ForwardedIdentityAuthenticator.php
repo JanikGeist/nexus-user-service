@@ -86,7 +86,7 @@ final class ForwardedIdentityAuthenticator extends AbstractAuthenticator impleme
     {
         return array_values(array_filter(
             $roles,
-            fn (string $r) => str_starts_with($r, 'ROLE_') && $r !== DelegationJwtAuthenticator::ROLE_SERVICE,
+            fn (string $r) => str_starts_with($r, 'ROLE_') && $r !== ServiceTokenAuthenticator::ROLE_SERVICE,
         ));
     }
 

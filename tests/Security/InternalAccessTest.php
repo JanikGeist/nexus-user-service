@@ -5,9 +5,6 @@ namespace App\Tests\Security;
 use App\Entity\User;
 use App\Repository\UserRepository;
 use App\Security\AccessTokenVerifier;
-use Lcobucci\JWT\Configuration;
-use Lcobucci\JWT\Signer\Hmac\Sha256;
-use Lcobucci\JWT\Signer\Key\InMemory;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -15,19 +12,15 @@ use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
 /**
  * Boots the real kernel with config/packages/security.yaml, so the access rules
  * themselves are under test, not just the authenticators: /internal answers only
- * delegation JWTs, never a forwarded (browser) identity, not even an admin's.
+ * other services' Keycloak tokens, never a forwarded (browser) identity, not even an admin's.
  * The repository is stubbed, so no database is needed (CI runs with an empty .env).
  */
 final class InternalAccessTest extends WebTestCase
 {
-    private const SECRET = 'internal-access-test-secret-key-0123456789';
-
     private const ENV = [
         'APP_SECRET' => 'test',
         'DEFAULT_URI' => 'http://localhost',
         'DATABASE_URL' => 'mysql://test:test@127.0.0.1:3306/test?serverVersion=8.0',
-        'INTERNAL_JWT_SECRET' => self::SECRET,
-        'INTERNAL_JWT_ISSUER' => 'http://auth.localhost',
         'JWT_LEEWAY_SECONDS' => '30',
         'ALLOWED_CALLERS' => 'nexus-sharing',
         'AVATAR_STORAGE_PATH' => '/tmp',
@@ -123,28 +116,35 @@ final class InternalAccessTest extends WebTestCase
         self::assertContains($this->client->getResponse()->getStatusCode(), [401, 403]);
     }
 
-    public function testDelegationJwtIsAllowed(): void
+    public function testServiceTokenIsAllowed(): void
     {
         $this->client->request('GET', '/internal/users/lookup?username=admin', server: [
-            'HTTP_AUTHORIZATION' => 'Bearer ' . $this->delegationToken('nexus-sharing'),
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::$oidc->serviceToken('nexus-sharing'),
         ]);
 
         self::assertResponseIsSuccessful();
         self::assertSame('cd816a5e-d519-4009-b111-ae5893144cf4', json_decode((string) $this->client->getResponse()->getContent(), true)['id']);
     }
 
-    private function delegationToken(string $caller): string
+    /** @return iterable<string, array{callable(TestOidc): string}> */
+    public static function refusedServiceTokens(): iterable
     {
-        $config = Configuration::forSymmetricSigner(new Sha256(), InMemory::plainText(self::SECRET));
-        $now = new \DateTimeImmutable();
+        yield 'caller not allowed' => [fn (TestOidc $o) => $o->serviceToken('nexus-todos')];
+        yield 'addressed to another service' => [fn (TestOidc $o) => $o->serviceToken('nexus-sharing', 'nexus-files')];
+        yield 'several audiences' => [fn (TestOidc $o) => $o->serviceToken('nexus-sharing', claims: ['aud' => ['nexus-user', 'nexus-files']])];
+        yield 'a browser token' => [fn (TestOidc $o) => $o->token('cd816a5e-d519-4009-b111-ae5893144cf4', ['ROLE_ADMIN', 'ROLE_SERVICE'])];
+        yield 'expired' => [fn (TestOidc $o) => $o->serviceToken('nexus-sharing', claims: ['exp' => time() - 120])];
+    }
 
-        return $config->builder()
-            ->issuedBy('http://auth.localhost')
-            ->permittedFor('nexus-user')
-            ->issuedAt($now)
-            ->expiresAt($now->modify('+60 seconds'))
-            ->withClaim('caller', $caller)
-            ->getToken($config->signer(), $config->signingKey())
-            ->toString();
+    /** @param callable(TestOidc): string $token */
+    #[DataProvider('refusedServiceTokens')]
+    public function testServiceTokenIsRefused(callable $token): void
+    {
+        $this->client->request('GET', '/internal/users/lookup?username=admin', server: [
+            'HTTP_AUTHORIZATION' => 'Bearer ' . $token(self::$oidc),
+        ]);
+
+        self::assertContains($this->client->getResponse()->getStatusCode(), [401, 403]);
+        self::assertStringNotContainsString('admin@example.com', (string) $this->client->getResponse()->getContent());
     }
 }

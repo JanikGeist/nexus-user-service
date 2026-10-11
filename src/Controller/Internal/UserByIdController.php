@@ -10,7 +10,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Internal endpoint for resolving a user ID to identity fields (email, username).
- * Only callable by trusted services via DelegationJwtAuthenticator.
+ * Only callable by trusted services via ServiceTokenAuthenticator.
  *
  * The {id} is the Keycloak sub (idp_id) — the canonical user ID every service
  * stores (from X-Auth-Request-User), not nexus-user's internal primary key.

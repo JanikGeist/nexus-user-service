@@ -1,11 +1,11 @@
 # yaml-language-server: $schema=../vendor/symfony/dependency-injection/Loader/schema/services.schema.json
 
 parameters:
-    internal_jwt.issuer: '%env(default::string:INTERNAL_JWT_ISSUER)%'
-    internal_jwt.secret: '%env(string:INTERNAL_JWT_SECRET)%'
-    internal_jwt.leeway: '%env(int:JWT_LEEWAY_SECONDS)%'
-    internal_jwt.allowed_callers: '%env(string:ALLOWED_CALLERS)%'
-    # User requests (TKT-126): the Keycloak access token is verified against these.
+    # Services allowed to call /internal (their Keycloak client = token azp, TKT-125).
+    internal.allowed_callers: '%env(string:ALLOWED_CALLERS)%'
+    # Keycloak access tokens, from browsers (TKT-126) and from services (TKT-125),
+    # are verified against these.
+    oidc.leeway: '%env(int:JWT_LEEWAY_SECONDS)%'
     oidc.issuer: '%env(string:OIDC_ISSUER)%'
     oidc.jwks_url: '%env(string:OIDC_JWKS_URL)%'
     oidc.audience: '%env(default:oidc.default_audience:string:OIDC_AUDIENCE)%'
@@ -38,14 +38,11 @@ services:
         arguments:
             $issuer: '%oidc.issuer%'
             $audience: '%oidc.audience%'
-            $leewaySeconds: '%internal_jwt.leeway%'
+            $leewaySeconds: '%oidc.leeway%'
 
-    App\Security\DelegationJwtAuthenticator:
+    App\Security\ServiceTokenAuthenticator:
         arguments:
-            $signingKey: '%internal_jwt.secret%'
-            $issuer: '%internal_jwt.issuer%'
-            $leewaySeconds: '%internal_jwt.leeway%'
-            $allowedCallers: '%internal_jwt.allowed_callers%'
+            $allowedCallers: '%internal.allowed_callers%'
 
     App\Security\ForwardedIdentityProvider: ~
 

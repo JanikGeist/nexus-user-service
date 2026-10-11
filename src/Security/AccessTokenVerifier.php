@@ -9,10 +9,11 @@ use Firebase\JWT\JWT;
 use Symfony\Component\Security\Core\Exception\AuthenticationException;
 
 /**
- * Verifies the Keycloak access token oauth2-proxy passes along as
- * X-Auth-Request-Access-Token (TKT-126): RS256 signature against the realm's
- * keys, exp/nbf with leeway, and the issuer, audience (nexus-api) and type
- * (Bearer) the platform expects. Same rules as @janikgeist/nexus-authz.
+ * Verifies Keycloak access tokens: RS256 signature against the realm's keys,
+ * exp/nbf with leeway, the issuer, the audience and the type (Bearer) the
+ * platform expects. Same rules as @janikgeist/nexus-authz. The audience is
+ * nexus-api for the token oauth2-proxy passes along as X-Auth-Request-Access-Token
+ * (TKT-126), and this service's own name for another service's token (TKT-125).
  */
 final class AccessTokenVerifier
 {
@@ -29,9 +30,14 @@ final class AccessTokenVerifier
         }
     }
 
-    /** @return array<string, mixed> the verified claims */
-    public function verify(string $token): array
+    /**
+     * @param string|null $audience the `aud` required instead of the default (nexus-api)
+     *
+     * @return array<string, mixed> the verified claims
+     */
+    public function verify(string $token, ?string $audience = null): array
     {
+        $audience ??= $this->audience;
         try {
             $claims = $this->decode($token, false);
         } catch (\UnexpectedValueException $e) {
@@ -52,7 +58,7 @@ final class AccessTokenVerifier
             throw new AuthenticationException('Access token iss is invalid');
         }
         $aud = $claims['aud'] ?? [];
-        if (!in_array($this->audience, is_array($aud) ? $aud : [$aud], true)) {
+        if (!in_array($audience, is_array($aud) ? $aud : [$aud], true)) {
             throw new AuthenticationException('Access token aud is invalid');
         }
         if (($claims['typ'] ?? null) !== 'Bearer') {
