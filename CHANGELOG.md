@@ -16,6 +16,7 @@ All notable changes to this project are documented here. The format is based on
 - PHP-FPM only on the backend network, nginx on `nexus-edge`
 - The containers run without root and capabilities, read-only in production; migrations run once as a one-off container
 - CI runs the shared workflows from nexus-packages, with a blocking dependency audit
+- Doctrine targets MySQL 8.4 (`serverVersion=8.4.11` in `DATABASE_URL`)
 
 ### Fixed
 
