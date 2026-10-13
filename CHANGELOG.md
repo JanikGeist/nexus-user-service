@@ -1,0 +1,147 @@
+# Changelog
+
+All notable changes to this project are documented here. The format is based on
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Published under the Apache License 2.0, with NOTICE, SECURITY.md, CONTRIBUTING.md, a README and this changelog
+- `ServiceTokenAuthenticator` accepts other services' Keycloak service tokens on `/internal/*`
+
+### Changed
+
+- PHP-FPM only on the backend network, nginx on `nexus-edge`
+- The containers run without root and capabilities, read-only in production; migrations run once as a one-off container
+- CI runs the shared workflows from nexus-packages, with a blocking dependency audit
+
+### Fixed
+
+- At most one forced JWKS refetch per 30 seconds
+
+### Security
+
+- Every user request is authenticated by verifying the Keycloak access token Traefik passes on (`X-Auth-Request-Access-Token`) against the realm's keys, instead of trusting the forwarded headers
+- Symfony 7.4.20 (security-http, http-kernel, mime) and a blocking dependency audit
+- Service tokens need `aud`, `iss` and `exp` and grant no roles
+
+## [2.0.1] - 2026-10-09
+
+### Added
+
+- Internal routes accept delegation JWTs only
+
+### Fixed
+
+- Compose requires APP_SECRET and the Keycloak admin client secret
+
+## [2.0.0] - 2026-10-08
+
+### Added
+
+- RFC 9457 Problem Details for every error
+- Align the nexus-user API with the guidelines (camelCase, bare resources, PATCH)
+
+## [1.3.0] - 2026-10-06
+
+### Added
+
+- Drop role create/delete, roles are managed in Keycloak
+
+## [1.2.1] - 2026-10-01
+
+### Fixed
+
+- Build the sockets extension the image needs for php-amqplib
+
+## [1.2.0] - 2026-10-01
+
+### Added
+
+- Publish user.user.deleted through an outbox
+
+## [1.1.3] - 2026-09-30
+
+### Added
+
+- Allow nexus-realtime to resolve display names
+- Expand the role hierarchy in the users-by-role lookup
+
+## [1.1.2] - 2026-08-17
+
+### Fixed
+
+- Return the Keycloak sub from the internal user lookup
+
+## [1.1.1] - 2026-07-09
+
+### Fixed
+
+- Resolve internal user-by-id lookup by Keycloak sub (idp_id)
+
+## [1.1.0] - 2026-06-12
+
+### Added
+
+- Authenticate via OAuth2 Proxy forward-auth headers
+
+## [1.0.3] - 2026-06-11
+
+### Added
+
+- Add url field to ServiceEntry
+
+## [1.0.2] - 2026-04-26
+
+### Added
+
+- Feature/user search
+
+## [1.0.1] - 2026-04-11
+
+### Added
+
+- Add internal user lookup endpoint by username
+
+## [1.0.0] - 2026-04-03
+
+### Added
+
+- Initial release
+- Develop
+- Develop
+- Feature/service health
+- Develop
+- Fix/nginx stale dns
+- Fix/nginx stale dns
+- Feature/nexus user internal UUID
+- Develop
+
+### Changed
+
+- Replace GHCR pull with build-on-VPS deploy
+- Switch to tag-triggered deploy with health check and concurrency guard
+
+### Fixed
+
+- Lowercase image owner for Docker registry compatibility
+- Restore github.repository_owner in Set lowercase owner step
+- Use git reset --hard on deploy to avoid untracked file conflicts
+- Force-recreate containers on deploy to pick up new image
+
+[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.1...HEAD
+[2.0.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.0...v2.0.1
+[2.0.0]: https://github.com/JanikGeist/nexus-user-service/compare/v1.3.0...v2.0.0
+[1.3.0]: https://github.com/JanikGeist/nexus-user-service/compare/v1.2.1...v1.3.0
+[1.2.1]: https://github.com/JanikGeist/nexus-user-service/compare/v1.2.0...v1.2.1
+[1.2.0]: https://github.com/JanikGeist/nexus-user-service/compare/v1.1.3...v1.2.0
+[1.1.3]: https://github.com/JanikGeist/nexus-user-service/compare/v1.1.2...v1.1.3
+[1.1.2]: https://github.com/JanikGeist/nexus-user-service/compare/v1.1.1...v1.1.2
+[1.1.1]: https://github.com/JanikGeist/nexus-user-service/compare/v1.1.0...v1.1.1
+[1.1.0]: https://github.com/JanikGeist/nexus-user-service/compare/v1.0.3...v1.1.0
+[1.0.3]: https://github.com/JanikGeist/nexus-user-service/compare/v1.0.2...v1.0.3
+[1.0.2]: https://github.com/JanikGeist/nexus-user-service/compare/v1.0.1...v1.0.2
+[1.0.1]: https://github.com/JanikGeist/nexus-user-service/compare/v1.0.0...v1.0.1
+[1.0.0]: https://github.com/JanikGeist/nexus-user-service/releases/tag/v1.0.0
