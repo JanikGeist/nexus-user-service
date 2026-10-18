@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.0] - 2026-10-18
+
 ### Added
 
 - Published under the Apache License 2.0, with NOTICE, SECURITY.md, CONTRIBUTING.md, a README and this changelog
@@ -132,7 +134,8 @@ All notable changes to this project are documented here. The format is based on
 - Use git reset --hard on deploy to avoid untracked file conflicts
 - Force-recreate containers on deploy to pick up new image
 
-[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.1...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/JanikGeist/nexus-user-service/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/JanikGeist/nexus-user-service/compare/v1.2.1...v1.3.0
