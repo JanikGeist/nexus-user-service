@@ -21,8 +21,6 @@ final class AdminAccessTest extends WebTestCase
         'APP_SECRET' => 'test',
         'DEFAULT_URI' => 'http://localhost',
         'DATABASE_URL' => 'mysql://test:test@127.0.0.1:3306/test?serverVersion=8.0',
-        'INTERNAL_JWT_SECRET' => 'admin-access-test-secret-key-0123456789',
-        'INTERNAL_JWT_ISSUER' => 'http://auth.localhost',
         'JWT_LEEWAY_SECONDS' => '30',
         'ALLOWED_CALLERS' => 'nexus-sharing',
         'AVATAR_STORAGE_PATH' => '/tmp',

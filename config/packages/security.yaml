@@ -13,12 +13,12 @@ security:
             provider: forwarded_identity
             custom_authenticators:
                 - App\Security\ForwardedIdentityAuthenticator
-                - App\Security\DelegationJwtAuthenticator
+                - App\Security\ServiceTokenAuthenticator
             entry_point: App\Security\ForwardedIdentityAuthenticator
 
     access_control:
         - { path: ^/health, roles: PUBLIC_ACCESS }
-        # Service-to-service only: ROLE_SERVICE is granted by DelegationJwtAuthenticator alone,
+        # Service-to-service only: ROLE_SERVICE is granted by ServiceTokenAuthenticator alone,
         # never by forwarded (browser) identities.
         - { path: ^/internal(/|$), roles: ROLE_SERVICE }
         - { path: ^/, roles: IS_AUTHENTICATED_FULLY }

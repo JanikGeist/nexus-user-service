@@ -73,6 +73,32 @@ final class TestOidc implements JwksProvider
         ];
     }
 
+    /**
+     * A service-to-service token as Keycloak issues it (TKT-125): the caller's own
+     * (client credentials, client_id = azp), or with $userId one it exchanged for
+     * that user.
+     *
+     * @param array<string, mixed> $claims overrides
+     */
+    public function serviceToken(string $caller, string $audience = 'nexus-user', ?string $userId = null, array $claims = []): string
+    {
+        $now = time();
+
+        return $this->sign([
+            'typ' => 'Bearer',
+            'iss' => self::ISSUER,
+            'aud' => $audience,
+            'azp' => $caller,
+            'iat' => $now,
+            'exp' => $now + 300,
+            'scope' => 'aud-' . $audience,
+            ...($userId === null
+                ? ['sub' => '6cf45a45-f941-4d61-a31c-4bfd487a82fa', 'client_id' => $caller]
+                : ['sub' => $userId]),
+            ...$claims,
+        ]);
+    }
+
     /** @param array<string, mixed> $payload */
     public function sign(array $payload): string
     {

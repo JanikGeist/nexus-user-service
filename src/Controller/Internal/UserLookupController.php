@@ -12,7 +12,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 /**
  * Internal endpoint for resolving a username to a user ID.
- * Only callable by trusted services via DelegationJwtAuthenticator.
+ * Only callable by trusted services via ServiceTokenAuthenticator.
  * Never exposed to regular users — prevents username enumeration.
  *
  * The returned id is the Keycloak sub (idp_id), which is the canonical user

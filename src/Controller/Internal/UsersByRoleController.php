@@ -14,7 +14,7 @@ use Symfony\Component\Security\Core\Role\RoleHierarchyInterface;
 
 /**
  * Internal endpoint for resolving all users that hold a given role.
- * Only callable by trusted services via DelegationJwtAuthenticator.
+ * Only callable by trusted services via ServiceTokenAuthenticator.
  *
  * A user holds a role when it is stored on their record or reachable through
  * the role hierarchy (ROLE_ADMIN includes ROLE_USER), so asking for ROLE_USER
