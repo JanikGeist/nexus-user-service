@@ -7,8 +7,11 @@ use Lcobucci\JWT\Configuration;
 use Lcobucci\JWT\Signer\Key\InMemory;
 use Lcobucci\JWT\Signer\Hmac\Sha256;
 use Lcobucci\JWT\Token\Plain;
-use Lcobucci\JWT\Validation\Constraint\LooseValidAt;
+use Lcobucci\JWT\Token\RegisteredClaims;
+use Lcobucci\JWT\Validation\Constraint\IssuedBy;
+use Lcobucci\JWT\Validation\Constraint\PermittedFor;
 use Lcobucci\JWT\Validation\Constraint\SignedWith;
+use Lcobucci\JWT\Validation\Constraint\LooseValidAt;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -23,12 +26,18 @@ use Symfony\Component\Security\Http\Authenticator\Passport\SelfValidatingPasspor
  * Authenticates service-to-service calls using HMAC-signed delegation JWTs.
  * These arrive as Bearer tokens on direct Docker-network requests (not via Traefik).
  *
- * Every identity it creates carries ROLE_SERVICE, which security.yaml requires on
+ * A token must be signed with INTERNAL_JWT_SECRET, issued by INTERNAL_JWT_ISSUER,
+ * addressed to this service (`aud`), carry `iat` and `exp` at most 60 s apart, and
+ * come from a caller in ALLOWED_CALLERS. It grants ROLE_SERVICE and nothing else:
+ * a `roles` claim is ignored. ROLE_SERVICE is what security.yaml requires on
  * /internal; no other authenticator grants it.
  */
 final class DelegationJwtAuthenticator extends AbstractAuthenticator
 {
     public const ROLE_SERVICE = 'ROLE_SERVICE';
+
+    /** Longest lifetime (`exp` - `iat`) a delegation token may have. */
+    public const MAX_TTL_SECONDS = 60;
 
     private Configuration $config;
 
@@ -41,14 +50,21 @@ final class DelegationJwtAuthenticator extends AbstractAuthenticator
         private int $leewaySeconds = 30,
         private ?ClockInterface $clock = null,
         string $allowedCallers = '',
+        private string $audience = 'nexus-user',
     ) {
         $this->config = Configuration::forSymmetricSigner(
             new Sha256(),
             InMemory::plainText($this->signingKey),
         );
-        $this->allowedCallers = $allowedCallers !== ''
-            ? array_map('trim', explode(',', $allowedCallers))
-            : [];
+        $this->allowedCallers = array_values(array_filter(array_map('trim', explode(',', $allowedCallers))));
+
+        // Fail closed: an empty allow-list used to let every caller in.
+        if ($this->allowedCallers === []) {
+            throw new \InvalidArgumentException('ALLOWED_CALLERS is empty: no service could call /internal');
+        }
+        if (trim($this->issuer) === '') {
+            throw new \InvalidArgumentException('INTERNAL_JWT_ISSUER is not set');
+        }
     }
 
     public function supports(Request $request): ?bool
@@ -71,6 +87,8 @@ final class DelegationJwtAuthenticator extends AbstractAuthenticator
 
         $constraints = [
             new SignedWith($this->config->signer(), $this->config->verificationKey()),
+            new IssuedBy($this->issuer),
+            new PermittedFor($this->audience),
             new LooseValidAt(
                 $this->clock ?? new \App\Security\SystemClock(),
                 new \DateInterval(sprintf('PT%dS', $this->leewaySeconds)),
@@ -81,19 +99,30 @@ final class DelegationJwtAuthenticator extends AbstractAuthenticator
             throw new AuthenticationException('Delegation token validation failed');
         }
 
+        // The time constraints pass a token that has no `exp` or `iat`, and such a
+        // token would never expire.
+        $issuedAt = $token->claims()->get(RegisteredClaims::ISSUED_AT);
+        $expiresAt = $token->claims()->get(RegisteredClaims::EXPIRATION_TIME);
+        if (
+            !$issuedAt instanceof \DateTimeImmutable
+            || !$expiresAt instanceof \DateTimeImmutable
+            || $expiresAt->getTimestamp() - $issuedAt->getTimestamp() > self::MAX_TTL_SECONDS
+        ) {
+            throw new AuthenticationException('Delegation token validation failed');
+        }
+
         $caller = $token->claims()->get('caller', '');
-        if ($this->allowedCallers !== [] && !in_array($caller, $this->allowedCallers, true)) {
+        if (!in_array($caller, $this->allowedCallers, true)) {
             throw new AuthenticationException(sprintf('Caller "%s" is not allowed', $caller));
         }
 
-        $userId = $token->claims()->get('sub', '');
-        $email = $token->claims()->get('email', '');
-        $roles = $token->claims()->get('roles', []);
+        // The user the call is made on behalf of, or the calling service when there
+        // is none (Symfony refuses an empty identifier). Roles and email are never
+        // taken from the token.
+        $subject = $token->claims()->get(RegisteredClaims::SUBJECT, '');
+        $userId = is_string($subject) && $subject !== '' ? $subject : 'service:' . $caller;
 
-        $roles = is_array($roles) ? $roles : [];
-        $roles[] = self::ROLE_SERVICE;
-
-        $identity = new ForwardedIdentity($userId, $userId, $email, array_values(array_unique($roles)));
+        $identity = new ForwardedIdentity($userId, $userId, '', [self::ROLE_SERVICE]);
 
         return new SelfValidatingPassport(
             new UserBadge($userId, fn () => $identity),
