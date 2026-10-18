@@ -17,9 +17,5 @@ services:
     tmpfs:
       - /tmp
 
-networks:
-  nexus-net:
-    external: true
-
 volumes:
   avatar-storage:

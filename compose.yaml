@@ -13,11 +13,17 @@ services:
       KEYCLOAK_ADMIN_CLIENT_SECRET: ${KEYCLOAK_ADMIN_CLIENT_SECRET:?set KEYCLOAK_ADMIN_CLIENT_SECRET in .env (the nexus-user-admin client secret in Keycloak)}
       AVATAR_STORAGE_PATH: ${AVATAR_STORAGE_PATH:-/var/storage/avatars}
       INTERNAL_JWT_ISSUER: ${INTERNAL_JWT_ISSUER:?set INTERNAL_JWT_ISSUER in .env (the same value in every service)}
+      # Keycloak access tokens on user requests (TKT-126): the issuer the browser sees
+      # and the in-network JWKS.
+      OIDC_ISSUER: ${OIDC_ISSUER:?set OIDC_ISSUER in .env (e.g. https://auth.<domain>/realms/nexus)}
+      OIDC_JWKS_URL: ${OIDC_JWKS_URL:-http://keycloak:8080/realms/nexus/protocol/openid-connect/certs}
       ALLOWED_CALLERS: ${ALLOWED_CALLERS:?set ALLOWED_CALLERS in .env (the services that may call /internal, comma-separated)}
     volumes:
       - avatar-storage:/var/storage/avatars
+    # Backend only (TKT-126): MySQL, RabbitMQ and Keycloak (admin API, JWKS)
+    # are all on nexus-user-backend, and only nexus-user-web talks to PHP-FPM.
     networks:
-      - nexus-net
+      - nexus-user-backend
     # No capabilities and no privilege escalation; both containers run as non-root
     # users (www-data, nginx). The root filesystem is read-only in production
     # (compose.prod.yaml).
@@ -42,10 +48,13 @@ services:
       - nexus-user-app
     volumes:
       - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    # nexus-edge for Traefik and the services that call nexus-user; the backend
+    # to reach PHP-FPM.
     networks:
-      nexus-net:
+      nexus-edge:
         aliases:
           - nexus-user
+      nexus-user-backend: {}
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true
@@ -65,8 +74,11 @@ services:
           memory: 64m
           cpus: "0.2"
 
+# Created by nexus-infra (make networks).
 networks:
-  nexus-net:
+  nexus-edge:
+    external: true
+  nexus-user-backend:
     external: true
 
 volumes:

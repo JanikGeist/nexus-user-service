@@ -5,6 +5,11 @@ parameters:
     internal_jwt.secret: '%env(string:INTERNAL_JWT_SECRET)%'
     internal_jwt.leeway: '%env(int:JWT_LEEWAY_SECONDS)%'
     internal_jwt.allowed_callers: '%env(string:ALLOWED_CALLERS)%'
+    # User requests (TKT-126): the Keycloak access token is verified against these.
+    oidc.issuer: '%env(string:OIDC_ISSUER)%'
+    oidc.jwks_url: '%env(string:OIDC_JWKS_URL)%'
+    oidc.audience: '%env(default:oidc.default_audience:string:OIDC_AUDIENCE)%'
+    oidc.default_audience: nexus-api
     avatar.storage_path: '%env(string:AVATAR_STORAGE_PATH)%'
     # amqp://user:<password>@rabbitmq:5672/nexus. Optional: without it, events wait in the outbox.
     amqp.url: '%env(string:default::AMQP_URL)%'
@@ -22,6 +27,18 @@ services:
 
     # Security
     App\Security\ForwardedIdentityAuthenticator: ~
+
+    App\Security\JwksProvider: '@App\Security\HttpJwksProvider'
+
+    App\Security\HttpJwksProvider:
+        arguments:
+            $jwksUrl: '%oidc.jwks_url%'
+
+    App\Security\AccessTokenVerifier:
+        arguments:
+            $issuer: '%oidc.issuer%'
+            $audience: '%oidc.audience%'
+            $leewaySeconds: '%internal_jwt.leeway%'
 
     App\Security\DelegationJwtAuthenticator:
         arguments:

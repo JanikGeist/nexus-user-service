@@ -4,6 +4,7 @@ namespace App\Tests\Security;
 
 use App\Entity\User;
 use App\Repository\UserRepository;
+use App\Security\AccessTokenVerifier;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
@@ -29,6 +30,8 @@ final class AdminAccessTest extends WebTestCase
         'KEYCLOAK_REALM' => 'nexus',
         'KEYCLOAK_ADMIN_CLIENT_ID' => 'test',
         'KEYCLOAK_ADMIN_CLIENT_SECRET' => 'test',
+        'OIDC_ISSUER' => TestOidc::ISSUER,
+        'OIDC_JWKS_URL' => 'http://keycloak.invalid/certs',
     ];
 
     private const USER_SUB = 'b49d0a46-f43a-4939-9772-97f8dca33ae2';
@@ -37,6 +40,8 @@ final class AdminAccessTest extends WebTestCase
     private array $previousEnv = [];
 
     private KernelBrowser $client;
+
+    private static ?TestOidc $oidc = null;
 
     protected function setUp(): void
     {
@@ -56,6 +61,12 @@ final class AdminAccessTest extends WebTestCase
         $repository->method('findByIdpId')->willReturn($user);
         $repository->method('findPage')->willReturn(['items' => [], 'total' => 0]);
         static::getContainer()->set(UserRepository::class, $repository);
+        // Tokens from the local test issuer instead of Keycloak's JWKS (TKT-126).
+        self::$oidc ??= new TestOidc();
+        static::getContainer()->set(
+            AccessTokenVerifier::class,
+            new AccessTokenVerifier(self::$oidc, TestOidc::ISSUER, TestOidc::AUDIENCE),
+        );
     }
 
     protected function tearDown(): void
@@ -90,8 +101,8 @@ final class AdminAccessTest extends WebTestCase
     public function testPlainUserIsRefused(string $method, string $path): void
     {
         $this->client->request($method, $path, server: [
+            'HTTP_X_AUTH_REQUEST_ACCESS_TOKEN' => self::$oidc->token(self::USER_SUB, ['ROLE_USER']),
             'HTTP_X_AUTH_REQUEST_USER' => self::USER_SUB,
-            'HTTP_X_AUTH_REQUEST_GROUPS' => 'role:ROLE_USER',
         ]);
 
         self::assertResponseStatusCodeSame(403);
@@ -111,8 +122,8 @@ final class AdminAccessTest extends WebTestCase
     public function testAdminIsAllowed(): void
     {
         $this->client->request('GET', '/users', server: [
+            'HTTP_X_AUTH_REQUEST_ACCESS_TOKEN' => self::$oidc->token(self::USER_SUB, ['ROLE_ADMIN']),
             'HTTP_X_AUTH_REQUEST_USER' => self::USER_SUB,
-            'HTTP_X_AUTH_REQUEST_GROUPS' => 'role:ROLE_ADMIN',
         ]);
 
         self::assertResponseIsSuccessful();
