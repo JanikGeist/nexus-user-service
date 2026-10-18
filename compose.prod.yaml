@@ -5,6 +5,17 @@ services:
     image: ${USER_IMAGE:-nexus-user:latest}
     environment:
       APP_ENV: prod
+    # Symfony writes its cache and logs to var/ at runtime; that and /tmp are the
+    # only writable paths (avatars live on their own volume).
+    read_only: true
+    tmpfs:
+      - /var/www/html/var:uid=82,gid=82,mode=0755
+      - /tmp
+
+  nexus-user-web:
+    read_only: true
+    tmpfs:
+      - /tmp
 
 networks:
   nexus-net:

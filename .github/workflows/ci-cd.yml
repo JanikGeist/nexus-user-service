@@ -35,9 +35,9 @@ jobs:
     with:
       commands: |
         docker compose -f compose.yaml -f compose.prod.yaml build --no-cache
-        docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate
-        docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-app \
+        docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps nexus-user-app \
           php bin/console doctrine:migrations:migrate --no-interaction
+        docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate
         docker image prune -f
       health-command: docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-web wget -qO/dev/null http://localhost/health
     secrets: inherit
