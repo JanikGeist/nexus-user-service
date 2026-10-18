@@ -18,6 +18,8 @@ jobs:
     uses: JanikGeist/nexus-packages/.github/workflows/symfony.yml@9c4574670e15ba701aef9dc6bb31689bf09fbe21 # v0.11.0
     permissions:
       contents: read
+    with:
+      audit-blocking: true
 
   secret-scan:
     uses: JanikGeist/nexus-packages/.github/workflows/secret-scan.yml@9c4574670e15ba701aef9dc6bb31689bf09fbe21 # v0.11.0
