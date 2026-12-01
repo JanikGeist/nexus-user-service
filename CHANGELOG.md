@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-01
+
+### Security
+
+- Updated Symfony to 7.4.24+ and phpseclib to 4.0.4 to fix advisories (Config XXE, HTTP client credential leaks on redirects and caching, open redirect, trusted-proxy bypass, filesystem path escape, remember-me tokens after logout)
+
 ## [2.1.0] - 2026-10-18
 
 ### Added
@@ -134,7 +140,8 @@ All notable changes to this project are documented here. The format is based on
 - Use git reset --hard on deploy to avoid untracked file conflicts
 - Force-recreate containers on deploy to pick up new image
 
-[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.0...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.0...v2.0.1
 [2.0.0]: https://github.com/JanikGeist/nexus-user-service/compare/v1.3.0...v2.0.0
