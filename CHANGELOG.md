@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Security
+
+- Updated Symfony to 7.4.24+ and phpseclib to 4.0.4 to fix advisories (Config XXE, HTTP client credential leaks on redirects and caching, open redirect, trusted-proxy bypass, filesystem path escape, remember-me tokens after logout)
+
 ## [2.1.0] - 2026-10-18
 
 ### Added
