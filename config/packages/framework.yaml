@@ -5,6 +5,15 @@ framework:
     # Note that the session will be started ONLY if you read or write from it.
     session: true
 
+    http_client:
+        scoped_clients:
+            # The Keycloak admin API and token endpoint. A hanging Keycloak must
+            # not hold a PHP-FPM worker for PHP's default 60 s idle timeout.
+            keycloak.client:
+                base_uri: '%env(string:KEYCLOAK_BASE_URL)%'
+                timeout: 3
+                max_duration: 10
+
     #esi: true
     #fragments: true
 

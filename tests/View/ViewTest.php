@@ -24,6 +24,18 @@ final class ViewTest extends TestCase
         self::assertNull($view['avatarUrl']);
     }
 
+    public function testAvatarUrlIsVersionedByUpdatedAt(): void
+    {
+        $user = (new User())->setIdpId('kc')->setEmail('a@b.c')->setUsername('alice')->setProfilePicture('x.png');
+        $user->setUpdatedAt(new \DateTimeImmutable('@1760000000'));
+        (new \ReflectionProperty(User::class, 'id'))->setValue($user, \Symfony\Component\Uid\Uuid::fromString('0198f0a0-0000-7000-8000-000000000001'));
+
+        self::assertSame(
+            '/users/0198f0a0-0000-7000-8000-000000000001/avatar?v=1760000000',
+            UserView::of($user)['avatarUrl'],
+        );
+    }
+
     public function testTimestampsAreUtcWithZ(): void
     {
         $at = new \DateTimeImmutable('2026-10-07 17:30:00.123', new \DateTimeZone('Europe/Berlin'));

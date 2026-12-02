@@ -8,11 +8,15 @@ use App\Contract\IdentityProviderInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
+use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
+use Symfony\Contracts\HttpClient\ResponseInterface;
 
 final class KeycloakAdminClient implements IdentityProviderInterface
 {
-    private ?string $cachedToken = null;
+    private const TOKEN_CACHE_KEY = 'keycloak_admin_token';
+    private const TOKEN_EXPIRY_MARGIN_SECONDS = 30;
 
     public function __construct(
         private HttpClientInterface $httpClient,
@@ -20,15 +24,13 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         private string $realm,
         private string $clientId,
         private string $clientSecret,
+        private CacheInterface $tokenCache,
     ) {}
 
     public function createUser(IdpCreateUserRequest $request): string
     {
-        $response = $this->httpClient->request('POST', $this->adminUrl('/users'), [
-            'headers' => [
-                'Authorization' => 'Bearer ' . $this->getAccessToken(),
-                'Content-Type' => 'application/json',
-            ],
+        $response = $this->adminRequest('POST', $this->adminUrl('/users'), [
+            'headers' => ['Content-Type' => 'application/json'],
             'json' => [
                 'username' => $request->username,
                 'email' => $request->email,
@@ -73,11 +75,8 @@ final class KeycloakAdminClient implements IdentityProviderInterface
             return;
         }
 
-        $response = $this->httpClient->request('PUT', $this->adminUrl('/users/' . $idpId), [
-            'headers' => [
-                'Authorization' => 'Bearer ' . $this->getAccessToken(),
-                'Content-Type' => 'application/json',
-            ],
+        $response = $this->adminRequest('PUT', $this->adminUrl('/users/' . $idpId), [
+            'headers' => ['Content-Type' => 'application/json'],
             'json' => $payload,
         ]);
 
@@ -91,11 +90,7 @@ final class KeycloakAdminClient implements IdentityProviderInterface
 
     public function deleteUser(string $idpId): void
     {
-        $response = $this->httpClient->request('DELETE', $this->adminUrl('/users/' . $idpId), [
-            'headers' => [
-                'Authorization' => 'Bearer ' . $this->getAccessToken(),
-            ],
-        ]);
+        $response = $this->adminRequest('DELETE', $this->adminUrl('/users/' . $idpId));
 
         if ($response->getStatusCode() !== 204) {
             throw new HttpException(502, sprintf(
@@ -138,13 +133,10 @@ final class KeycloakAdminClient implements IdentityProviderInterface
             fn (array $r) => !in_array($r['name'], $appRoles, true)
         ));
 
-        $headers = [
-            'Authorization' => 'Bearer ' . $this->getAccessToken(),
-            'Content-Type' => 'application/json',
-        ];
+        $headers = ['Content-Type' => 'application/json'];
 
         if (!empty($toRemove)) {
-            $response = $this->httpClient->request('DELETE', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
+            $response = $this->adminRequest('DELETE', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
                 'headers' => $headers,
                 'json' => $toRemove,
             ]);
@@ -157,7 +149,7 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         }
 
         if (!empty($toAdd)) {
-            $response = $this->httpClient->request('POST', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
+            $response = $this->adminRequest('POST', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
                 'headers' => $headers,
                 'json' => $toAdd,
             ]);
@@ -181,9 +173,7 @@ final class KeycloakAdminClient implements IdentityProviderInterface
 
     private function fetchRealmRoles(): array
     {
-        $response = $this->httpClient->request('GET', $this->adminUrl('/roles'), [
-            'headers' => ['Authorization' => 'Bearer ' . $this->getAccessToken()],
-        ]);
+        $response = $this->adminRequest('GET', $this->adminUrl('/roles'));
         if ($response->getStatusCode() !== 200) {
             throw new HttpException(502, sprintf(
                 'Identity provider rejected realm roles request (status %d)',
@@ -196,9 +186,7 @@ final class KeycloakAdminClient implements IdentityProviderInterface
 
     private function fetchUserRoleMappings(string $idpId): array
     {
-        $response = $this->httpClient->request('GET', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'), [
-            'headers' => ['Authorization' => 'Bearer ' . $this->getAccessToken()],
-        ]);
+        $response = $this->adminRequest('GET', $this->adminUrl('/users/' . $idpId . '/role-mappings/realm'));
         if ($response->getStatusCode() !== 200) {
             throw new HttpException(502, sprintf(
                 'Identity provider rejected role mappings request (status %d)',
@@ -210,14 +198,11 @@ final class KeycloakAdminClient implements IdentityProviderInterface
 
     private function setTemporaryPassword(string $keycloakId, string $password): void
     {
-        $response = $this->httpClient->request(
+        $response = $this->adminRequest(
             'PUT',
             $this->adminUrl('/users/' . $keycloakId . '/reset-password'),
             [
-                'headers' => [
-                    'Authorization' => 'Bearer ' . $this->getAccessToken(),
-                    'Content-Type' => 'application/json',
-                ],
+                'headers' => ['Content-Type' => 'application/json'],
                 'json' => [
                     'type' => 'password',
                     'value' => $password,
@@ -234,29 +219,68 @@ final class KeycloakAdminClient implements IdentityProviderInterface
         }
     }
 
+    /**
+     * One admin API call with the cached service token. A 401 means Keycloak no
+     * longer accepts that token (revoked, realm keys rotated): it is dropped and
+     * the call is retried once with a fresh one.
+     *
+     * @param array<string, mixed> $options
+     */
+    private function adminRequest(string $method, string $url, array $options = []): ResponseInterface
+    {
+        $response = $this->httpClient->request($method, $url, $this->withToken($options, $this->getAccessToken()));
+        if ($response->getStatusCode() !== 401) {
+            return $response;
+        }
+
+        $this->tokenCache->delete(self::TOKEN_CACHE_KEY);
+
+        return $this->httpClient->request($method, $url, $this->withToken($options, $this->getAccessToken()));
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     * @return array<string, mixed>
+     */
+    private function withToken(array $options, string $token): array
+    {
+        $options['headers'] = ['Authorization' => 'Bearer ' . $token] + ($options['headers'] ?? []);
+
+        return $options;
+    }
+
+    /**
+     * The client-credentials token, shared by every request of this container
+     * until shortly before it expires (instead of one token per request).
+     */
     private function getAccessToken(): string
     {
-        if ($this->cachedToken !== null) {
-            return $this->cachedToken;
-        }
+        return $this->tokenCache->get(self::TOKEN_CACHE_KEY, function (ItemInterface $item): string {
+            $response = $this->httpClient->request('POST', sprintf('%s/realms/%s/protocol/openid-connect/token', $this->baseUrl, $this->realm), [
+                'headers' => ['Content-Type' => 'application/x-www-form-urlencoded'],
+                'body' => [
+                    'grant_type' => 'client_credentials',
+                    'client_id' => $this->clientId,
+                    'client_secret' => $this->clientSecret,
+                ],
+            ]);
 
-        $response = $this->httpClient->request('POST', sprintf('%s/realms/%s/protocol/openid-connect/token', $this->baseUrl, $this->realm), [
-            'headers' => ['Content-Type' => 'application/x-www-form-urlencoded'],
-            'body' => [
-                'grant_type' => 'client_credentials',
-                'client_id' => $this->clientId,
-                'client_secret' => $this->clientSecret,
-            ],
-        ]);
+            if ($response->getStatusCode() !== 200) {
+                throw new ServiceUnavailableHttpException(null, 'Identity provider is unavailable');
+            }
 
-        if ($response->getStatusCode() !== 200) {
-            throw new ServiceUnavailableHttpException(null, 'Identity provider is unavailable');
-        }
+            $data = $response->toArray();
+            $token = $data['access_token'] ?? null;
+            if (!is_string($token) || $token === '') {
+                throw new ServiceUnavailableHttpException(null, 'Identity provider returned no access token');
+            }
 
-        $data = $response->toArray();
-        $this->cachedToken = $data['access_token'];
+            $expiresIn = is_int($data['expires_in'] ?? null) ? $data['expires_in'] : 0;
+            // Renew 30 s early, so a token never expires between this check and Keycloak's.
+            $item->expiresAfter(max(0, $expiresIn - self::TOKEN_EXPIRY_MARGIN_SECONDS));
 
-        return $this->cachedToken;
+            return $token;
+        });
     }
 
     private function adminUrl(string $path): string

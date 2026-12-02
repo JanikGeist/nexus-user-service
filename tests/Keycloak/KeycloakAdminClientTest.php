@@ -6,6 +6,10 @@ use App\Contract\IdpCreateUserRequest;
 use App\Contract\IdpUpdateUserRequest;
 use App\Keycloak\KeycloakAdminClient;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
+use Symfony\Component\Clock\MockClock;
+use Symfony\Component\HttpClient\MockHttpClient;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
@@ -19,16 +23,102 @@ final class KeycloakAdminClientTest extends TestCase
     private const CLIENT_ID = 'nexus-user-admin';
     private const CLIENT_SECRET = 'secret';
 
-    private function makeClient(HttpClientInterface $httpClient): KeycloakAdminClient
+    private function makeClient(HttpClientInterface $httpClient, ?ArrayAdapter $cache = null): KeycloakAdminClient
     {
-        return new KeycloakAdminClient($httpClient, self::BASE_URL, self::REALM, self::CLIENT_ID, self::CLIENT_SECRET);
+        return new KeycloakAdminClient(
+            $httpClient,
+            self::BASE_URL,
+            self::REALM,
+            self::CLIENT_ID,
+            self::CLIENT_SECRET,
+            $cache ?? new ArrayAdapter(),
+        );
+    }
+
+    private static function tokenJson(string $token, int $expiresIn = 300): MockResponse
+    {
+        return new MockResponse(
+            json_encode(['access_token' => $token, 'expires_in' => $expiresIn], JSON_THROW_ON_ERROR),
+            ['http_code' => 200],
+        );
+    }
+
+    public function testTokenIsSharedAcrossRequestsUntilShortlyBeforeItExpires(): void
+    {
+        $tokenRequests = 0;
+        $seen = [];
+        $http = new MockHttpClient(function (string $method, string $url, array $options) use (&$tokenRequests, &$seen) {
+            if (str_ends_with($url, '/protocol/openid-connect/token')) {
+                ++$tokenRequests;
+
+                return self::tokenJson('token-' . $tokenRequests);
+            }
+            $seen[] = $options['normalized_headers']['authorization'][0] ?? null;
+
+            return new MockResponse('', ['http_code' => 204]);
+        });
+        $clock = new MockClock();
+        $cache = new ArrayAdapter(clock: $clock);
+
+        // Two PHP-FPM requests = two client instances on the same cache pool.
+        $this->makeClient($http, $cache)->deleteUser('a');
+        $this->makeClient($http, $cache)->deleteUser('b');
+
+        self::assertSame(1, $tokenRequests);
+        self::assertSame(['Authorization: Bearer token-1', 'Authorization: Bearer token-1'], $seen);
+
+        // expires_in 300 → kept for 270 s, then a new token.
+        $clock->sleep(265);
+        $this->makeClient($http, $cache)->deleteUser('c');
+        self::assertSame(1, $tokenRequests);
+
+        $clock->sleep(10);
+        $this->makeClient($http, $cache)->deleteUser('d');
+        self::assertSame(2, $tokenRequests);
+        self::assertSame('Authorization: Bearer token-2', end($seen));
+    }
+
+    public function testRejectedTokenIsDroppedAndTheCallRetriedOnce(): void
+    {
+        $tokenRequests = 0;
+        $adminCalls = 0;
+        $http = new MockHttpClient(function (string $method, string $url) use (&$tokenRequests, &$adminCalls) {
+            if (str_ends_with($url, '/protocol/openid-connect/token')) {
+                ++$tokenRequests;
+
+                return self::tokenJson('token-' . $tokenRequests);
+            }
+            ++$adminCalls;
+
+            return new MockResponse('', ['http_code' => $adminCalls === 1 ? 401 : 204]);
+        });
+        $cache = new ArrayAdapter();
+
+        $this->makeClient($http, $cache)->deleteUser('a');
+
+        self::assertSame(2, $tokenRequests);
+        self::assertSame(2, $adminCalls);
+        self::assertSame('token-2', $cache->getItem('keycloak_admin_token')->get());
+    }
+
+    public function testTokenWithoutExpiryIsNotCached(): void
+    {
+        $http = new MockHttpClient([
+            new MockResponse('{"access_token":"t"}', ['http_code' => 200]),
+            new MockResponse('', ['http_code' => 204]),
+        ]);
+        $cache = new ArrayAdapter();
+
+        $this->makeClient($http, $cache)->deleteUser('a');
+
+        self::assertFalse($cache->getItem('keycloak_admin_token')->isHit());
     }
 
     private function makeTokenResponse(): ResponseInterface
     {
         $response = $this->createStub(ResponseInterface::class);
         $response->method('getStatusCode')->willReturn(200);
-        $response->method('toArray')->willReturn(['access_token' => 'test-token']);
+        $response->method('toArray')->willReturn(['access_token' => 'test-token', 'expires_in' => 300]);
         return $response;
     }
 

@@ -21,14 +21,31 @@ RUN apk add --no-cache icu-dev oniguruma-dev libzip-dev \
     && docker-php-ext-install intl pdo_mysql opcache zip sockets \
     && apk del .sockets-build-deps
 
+# Production PHP and PHP-FPM settings: OPcache without timestamp checks plus
+# preload, and a pool sized to the container limit. The dev stack turns OPcache
+# off again (compose.override.yaml).
+RUN cp "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
+COPY docker/php/prod.ini $PHP_INI_DIR/conf.d/app-prod.ini
+COPY docker/php/fpm-pool.conf /usr/local/etc/php-fpm.d/zz-pool.conf
+
 # Copy application files and vendor dependencies from the build stage
 COPY --from=vendor /app /var/www/html
 
-# Ensure runtime directories exist with correct permissions
-# Create empty .env so Symfony's bootEnv() doesn't crash (real vars injected via env_file)
-RUN mkdir -p var/cache var/log var/share /var/storage/avatars \
-    && chown -R www-data:www-data var /var/storage \
-    && touch .env
+# Create empty .env so Symfony's bootEnv() doesn't crash (real vars injected via env_file).
+# Warm the prod build (container, routes, Doctrine proxies and metadata) into
+# var/build/prod, so the first request after a deploy doesn't build it. Every
+# env var is resolved at runtime; the placeholders only let the warmers boot
+# (Doctrine needs a URL with serverVersion, nothing connects). APP_SHARE_DIR
+# stays unset here on purpose: the share dir (cache.app, holding the Keycloak
+# admin token) then compiles to var/cache/prod, which is tmpfs in production.
+# Then ensure the runtime directories exist with correct permissions.
+RUN touch .env \
+    && APP_ENV=prod APP_DEBUG=0 DEFAULT_URI=http://localhost \
+       DATABASE_URL='mysql://build:build@127.0.0.1:3306/build?serverVersion=8.4.11&charset=utf8mb4' \
+       php bin/console cache:warmup --no-ansi \
+    && rm -rf var/cache/* var/log/* \
+    && mkdir -p var/cache var/log var/share /var/storage/avatars \
+    && chown -R www-data:www-data var /var/storage
 
 USER www-data
 # php-fpm's master reaps its own workers, so it stays PID 1 (no tini). SIGQUIT
