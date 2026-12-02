@@ -26,18 +26,24 @@ jobs:
     permissions:
       contents: read
 
-  deploy:
+  image:
     needs: ci
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    uses: JanikGeist/nexus-packages/.github/workflows/deploy.yml@9c4574670e15ba701aef9dc6bb31689bf09fbe21 # v0.11.0
+    uses: JanikGeist/nexus-packages/.github/workflows/image.yml@68f466342fcdb7b2843a54ae2d79c8acfcea339a # v0.18.0
+    permissions:
+      contents: read
+      packages: write
+    with:
+      image-name: "nexus-user"
+      npm-token: false
+
+  # The VPS pulls exactly this digest and builds nothing (TKT-139); release.conf
+  # says how it migrates and smoke-tests, and a failed smoke test rolls back.
+  deploy:
+    needs: image
+    uses: JanikGeist/nexus-packages/.github/workflows/deploy.yml@68f466342fcdb7b2843a54ae2d79c8acfcea339a # v0.18.0
     permissions:
       packages: read
     with:
-      commands: |
-        docker compose -f compose.yaml -f compose.prod.yaml build --no-cache
-        docker compose -f compose.yaml -f compose.prod.yaml run --rm --no-deps nexus-user-app \
-          php bin/console doctrine:migrations:migrate --no-interaction
-        docker compose -f compose.yaml -f compose.prod.yaml up -d --force-recreate
-        docker image prune -f
-      health-command: docker compose -f compose.yaml -f compose.prod.yaml exec -T nexus-user-web wget -qO/dev/null http://localhost/health
+      image: ${{ needs.image.outputs.image }}@${{ needs.image.outputs.digest }}
     secrets: inherit
