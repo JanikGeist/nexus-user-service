@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.1.2] - 2026-12-02
+
 ### Changed
 
 - Releases are built once in CI and deployed by image digest: the VPS no longer builds, the migration runs before the swap, and a failed smoke test rolls back to the previous release (also by hand with the Rollback workflow)
@@ -144,7 +146,8 @@ All notable changes to this project are documented here. The format is based on
 - Use git reset --hard on deploy to avoid untracked file conflicts
 - Force-recreate containers on deploy to pick up new image
 
-[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.1...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.2...HEAD
+[2.1.2]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.0...v2.1.1
 [2.1.0]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.1...v2.1.0
 [2.0.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.0.0...v2.0.1
