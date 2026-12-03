@@ -11,6 +11,7 @@ use App\Messaging\EventOutbox;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class UserService
 {
@@ -41,6 +42,7 @@ final class UserService
     public function createUser(array $data): User
     {
         $this->validateFields($data, self::CREATE_REQUIRED);
+        $this->assertUsernameFree($data['username']);
 
         $idpId = $this->idp->createUser(new IdpCreateUserRequest(
             username: $data['username'],
@@ -86,7 +88,8 @@ final class UserService
             $user->setEmail($data['email']);
             $idpEmail = $data['email'];
         }
-        if (isset($data['username'])) {
+        if (isset($data['username']) && $data['username'] !== $user->getUsername()) {
+            $this->assertUsernameFree($data['username'], $user);
             $user->setUsername($data['username']);
         }
         if (array_key_exists('firstName', $data) && $data['firstName'] !== $user->getFirstName()) {
@@ -224,6 +227,15 @@ final class UserService
         }
         if ($data !== []) {
             $this->updateUser($user, $data);
+        }
+    }
+
+    /** Usernames are unique (case-insensitive, like the column's collation). */
+    private function assertUsernameFree(string $username, ?User $self = null): void
+    {
+        $owner = $this->userRepository->findByUsername($username);
+        if ($owner !== null && $owner !== $self) {
+            throw new ConflictHttpException('A user with that username already exists');
         }
     }
 }

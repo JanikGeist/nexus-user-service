@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Usernames are unique (case-insensitive): the migration stops if two users share one, and creating or renaming a user to a taken username is refused with 409 Conflict
+
 ## [2.1.2] - 2026-12-02
 
 ### Changed

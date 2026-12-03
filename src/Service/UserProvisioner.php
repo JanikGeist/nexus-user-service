@@ -37,10 +37,10 @@ final class UserProvisioner
         try {
             $this->entityManager->persist($user);
             $this->entityManager->flush();
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $e) {
             // Concurrent first-login request won the race — use its record.
-            return $this->userRepository->findByIdpId($idpId)
-                ?? throw new \RuntimeException('User provisioning race lost but record not found');
+            // Without one, another record holds the username: surface that.
+            return $this->userRepository->findByIdpId($idpId) ?? throw $e;
         }
 
         return $user;
