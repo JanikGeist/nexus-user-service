@@ -8,7 +8,7 @@ All notable changes to this project are documented here. The format is based on
 
 ### Changed
 
-- Usernames are unique (case-insensitive): the migration stops if two users share one, and creating or renaming a user to a taken username is refused with 409 Conflict
+- Usernames are unique, ignoring case and accents (`jose` and `José` clash): the migration stops if two users share one, and creating or renaming a user to a taken username is refused with 409 Conflict; a first login whose username another account already holds gets a 409 instead of a server error
 
 ## [2.1.2] - 2026-12-02
 

@@ -8,6 +8,7 @@ use App\Service\UserProvisioner;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class UserProvisionerTest extends TestCase
 {
@@ -66,7 +67,7 @@ final class UserProvisionerTest extends TestCase
         self::assertSame($winner, $provisioner->findOrCreate('kc-sub-3', 'carol', 'c@example.com'));
     }
 
-    public function testRethrowsAUniqueViolationThatIsNotARace(): void
+    public function testAnswersConflictWhenAnotherAccountHoldsTheUsername(): void
     {
         // Another record holds the username: there is no record for this sub to fall back to.
         $repository = $this->createStub(UserRepository::class);
@@ -79,9 +80,10 @@ final class UserProvisionerTest extends TestCase
 
         try {
             $provisioner->findOrCreate('kc-sub-4', 'carol', 'd@example.com');
-            self::fail('Expected the unique violation');
-        } catch (UniqueConstraintViolationException $e) {
-            self::assertSame($violation, $e);
+            self::fail('Expected a conflict');
+        } catch (ConflictHttpException $e) {
+            self::assertSame(409, $e->getStatusCode());
+            self::assertSame($violation, $e->getPrevious());
         }
     }
 
