@@ -21,7 +21,7 @@ final class UserView
             'lastName' => $user->getLastName(),
             'age' => $user->getAge(),
             'avatarUrl' => $user->getProfilePicture() !== null
-                ? '/users/' . $user->getId() . '/avatar'
+                ? '/users/' . $user->getId() . '/avatar?v=' . $user->getAvatarVersion()
                 : null,
             'roles' => $user->getRoles(),
             'createdAt' => self::utc($user->getCreatedAt()),

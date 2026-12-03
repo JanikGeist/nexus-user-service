@@ -209,7 +209,12 @@ final class UserService
 
         $file->move($this->avatarStoragePath, $filename);
         $user->setProfilePicture($filename);
-        $user->setUpdatedAt(new \DateTimeImmutable());
+        // The avatar URL is versioned by updatedAt in whole seconds and cached
+        // as immutable: a second upload within the same second still needs a
+        // new version, or browsers would keep showing the previous image.
+        $now = new \DateTimeImmutable();
+        $previous = $user->getUpdatedAt();
+        $user->setUpdatedAt($now->getTimestamp() > $previous->getTimestamp() ? $now : $previous->modify('+1 second'));
         $this->entityManager->flush();
     }
 

@@ -158,6 +158,16 @@ class User
         return $this->profilePicture;
     }
 
+    /**
+     * Versions the avatar URL (`?v=`), so a browser may cache the image for good:
+     * a new upload moves updatedAt and with it the URL. Whole seconds, because
+     * that is what the column stores.
+     */
+    public function getAvatarVersion(): string
+    {
+        return (string) $this->updatedAt->getTimestamp();
+    }
+
     public function setProfilePicture(?string $profilePicture): self
     {
         $this->profilePicture = $profilePicture;

@@ -15,5 +15,9 @@ framework:
         #app: cache.adapter.apcu
 
         # Namespaced pools use the above "app" backend by default
-        #pools:
-            #my.dedicated.cache: null
+        pools:
+            # The Keycloak admin API token (client credentials), shared by every
+            # request until 30 s before it expires. Filesystem, under the cache
+            # dir: on tmpfs in production, so it never outlives the container.
+            cache.keycloak_token:
+                adapter: cache.app
