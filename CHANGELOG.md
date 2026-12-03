@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- The image ships a production PHP setup: OPcache without timestamp checks plus preloading, and a PHP-FPM pool sized to the container's memory limit
+- The Symfony container, routes and Doctrine proxies are built into the image, so the first request after a deploy no longer builds them
+- Avatar URLs carry a version (`?v=`) and the current one is cached by the browser for a year; a new upload changes the URL
+- The Keycloak admin token is reused until shortly before it expires instead of being fetched for every request, and Keycloak calls time out after 3 s
+- Both containers restart unless stopped
+
 ## [2.1.2] - 2026-12-02
 
 ### Changed

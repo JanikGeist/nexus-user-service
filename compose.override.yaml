@@ -3,4 +3,4 @@ services:
   nexus-user-app:
     volumes:
       - ./:/var/www/html
-      - ./docker/php/opcache.dev.ini:/usr/local/etc/php/conf.d/opcache-dev.ini:ro
+      - ./docker/php/opcache.dev.ini:/usr/local/etc/php/conf.d/zz-opcache-dev.ini:ro

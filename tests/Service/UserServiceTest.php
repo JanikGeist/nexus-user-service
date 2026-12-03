@@ -337,6 +337,24 @@ final class UserServiceTest extends TestCase
         self::assertStringEndsWith('.jpg', $user->getProfilePicture());
     }
 
+    public function testEveryAvatarUploadGetsANewVersionEvenWithinOneSecond(): void
+    {
+        $user = $this->makeUser();
+        $user->setUpdatedAt(new \DateTimeImmutable('+1 hour'));
+        $before = $user->getAvatarVersion();
+
+        $file = $this->createStub(UploadedFile::class);
+        $file->method('getMimeType')->willReturn('image/png');
+        $file->method('guessExtension')->willReturn('png');
+
+        $this->makeService()->handleAvatarUpload($user, $file);
+        $first = $user->getAvatarVersion();
+        $this->makeService()->handleAvatarUpload($user, $file);
+
+        self::assertSame((int) $before + 1, (int) $first);
+        self::assertSame((int) $first + 1, (int) $user->getAvatarVersion());
+    }
+
     public function testNullClearsANullableFieldAndAbsentLeavesItAlone(): void
     {
         $user = $this->makeUser()->setFirstName('Alice')->setLastName('Smith')->setAge(30);

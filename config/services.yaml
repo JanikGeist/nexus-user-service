@@ -52,6 +52,8 @@ services:
 
     App\Keycloak\KeycloakAdminClient:
         arguments:
+            $httpClient: '@keycloak.client'
+            $tokenCache: '@cache.keycloak_token'
             $baseUrl: '%env(string:KEYCLOAK_BASE_URL)%'
             $realm: '%env(string:KEYCLOAK_REALM)%'
             $clientId: '%env(string:KEYCLOAK_ADMIN_CLIENT_ID)%'

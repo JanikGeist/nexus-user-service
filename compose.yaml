@@ -2,6 +2,7 @@ services:
   nexus-user-app:
     build:
       context: .
+    restart: unless-stopped
     env_file: .env
     environment:
       APP_ENV: ${APP_ENV:-dev}
@@ -43,6 +44,7 @@ services:
     # Runs as uid 101; it can still listen on port 80, because Docker lets
     # unprivileged processes bind low ports inside a container.
     image: nginxinc/nginx-unprivileged:1.27-alpine@sha256:65e3e85dbaed8ba248841d9d58a899b6197106c23cb0ff1a132b7bfe0547e4c0
+    restart: unless-stopped
     depends_on:
       - nexus-user-app
     volumes:
