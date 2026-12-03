@@ -6,6 +6,7 @@ use App\Entity\User;
 use App\Repository\UserRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 /**
  * Find-or-create of the local user record for a Keycloak-authenticated identity.
@@ -37,10 +38,19 @@ final class UserProvisioner
         try {
             $this->entityManager->persist($user);
             $this->entityManager->flush();
-        } catch (UniqueConstraintViolationException) {
+        } catch (UniqueConstraintViolationException $e) {
             // Concurrent first-login request won the race — use its record.
-            return $this->userRepository->findByIdpId($idpId)
-                ?? throw new \RuntimeException('User provisioning race lost but record not found');
+            $existing = $this->userRepository->findByIdpId($idpId);
+            if ($existing !== null) {
+                return $existing;
+            }
+
+            // Without one, another account already holds the username or the
+            // email (usernames are unique ignoring case and accents), e.g. a
+            // user re-created in Keycloak whose old local record is still
+            // there. Answer 409 instead of a 500; an admin has to rename or
+            // remove the stale record.
+            throw new ConflictHttpException('Another account already uses this username or email', $e);
         }
 
         return $user;

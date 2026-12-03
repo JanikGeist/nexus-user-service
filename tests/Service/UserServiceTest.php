@@ -16,17 +16,19 @@ use Symfony\Component\Clock\MockClock;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use App\Http\FieldValidationException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 
 final class UserServiceTest extends TestCase
 {
     private function makeService(
         ?IdentityProviderInterface $idp = null,
         ?EntityManagerInterface $em = null,
+        ?UserRepository $users = null,
     ): UserService {
         $em ??= $this->createStub(EntityManagerInterface::class);
 
         return new UserService(
-            $this->createStub(UserRepository::class),
+            $users ?? $this->createStub(UserRepository::class),
             $em,
             $idp ?? $this->createStub(IdentityProviderInterface::class),
             sys_get_temp_dir() . '/nexus-test-avatars',
@@ -380,5 +382,50 @@ final class UserServiceTest extends TestCase
         $this->makeService($idp)->updateUser($user, ['firstName' => null]);
 
         self::assertNull($user->getFirstName());
+    }
+
+    public function testCreateUserRefusesATakenUsernameBeforeCallingIdp(): void
+    {
+        $users = $this->createStub(UserRepository::class);
+        $users->method('findByUsername')->willReturn($this->makeUser());
+        $idp = $this->createMock(IdentityProviderInterface::class);
+        $idp->expects(self::never())->method('createUser');
+
+        $this->expectException(ConflictHttpException::class);
+
+        $this->makeService($idp, null, $users)->createUser([
+            'username' => 'alice',
+            'email' => 'other@test.com',
+            'password' => 'Temp123!',
+        ]);
+    }
+
+    public function testUpdateUserRefusesAnotherUsersUsername(): void
+    {
+        $other = (new User())->setIdpId('kc-other')->setEmail('b@x.com')->setUsername('bob');
+        $users = $this->createStub(UserRepository::class);
+        $users->method('findByUsername')->willReturn($other);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::never())->method('flush');
+        $user = $this->makeUser();
+
+        try {
+            $this->makeService(null, $em, $users)->updateUser($user, ['username' => 'bob']);
+            self::fail('Expected a conflict');
+        } catch (ConflictHttpException) {
+            self::assertSame('alice', $user->getUsername());
+        }
+    }
+
+    public function testUpdateUserMayChangeTheCaseOfItsOwnUsername(): void
+    {
+        $user = $this->makeUser();
+        $users = $this->createStub(UserRepository::class);
+        // The column's collation is case-insensitive: the lookup finds the user itself.
+        $users->method('findByUsername')->willReturn($user);
+
+        $this->makeService(null, null, $users)->updateUser($user, ['username' => 'Alice']);
+
+        self::assertSame('Alice', $user->getUsername());
     }
 }

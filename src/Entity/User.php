@@ -10,6 +10,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: '`user`')]
 #[ORM\UniqueConstraint(name: 'uniq_idp_id', columns: ['idp_id'])]
+#[ORM\UniqueConstraint(name: 'uniq_username', columns: ['username'])]
 class User
 {
     #[ORM\Id]
