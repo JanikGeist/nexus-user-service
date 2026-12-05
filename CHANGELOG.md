@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- CI pins the shared workflows to nexus-packages v1.0.1, which no longer needs a registry token; the image build drops the `npm-token` input (TKT-138)
+
 ## [2.2.0] - 2026-12-04
 
 ### Changed

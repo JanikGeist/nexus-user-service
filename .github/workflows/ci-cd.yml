@@ -15,33 +15,32 @@ concurrency:
 
 jobs:
   ci:
-    uses: JanikGeist/nexus-packages/.github/workflows/symfony.yml@7e0ffab7ae451858f2126abfd8dc3b7943665a13 # main (TKT-214: job timeouts)
+    uses: JanikGeist/nexus-packages/.github/workflows/symfony.yml@298569437aa1834eff5ab3cfb557931d713ca940 # v1.0.1
     permissions:
       contents: read
     with:
       audit-blocking: true
 
   secret-scan:
-    uses: JanikGeist/nexus-packages/.github/workflows/secret-scan.yml@7e0ffab7ae451858f2126abfd8dc3b7943665a13 # main (TKT-214: job timeouts)
+    uses: JanikGeist/nexus-packages/.github/workflows/secret-scan.yml@298569437aa1834eff5ab3cfb557931d713ca940 # v1.0.1
     permissions:
       contents: read
 
   image:
     needs: ci
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    uses: JanikGeist/nexus-packages/.github/workflows/image.yml@68f466342fcdb7b2843a54ae2d79c8acfcea339a # v0.18.0
+    uses: JanikGeist/nexus-packages/.github/workflows/image.yml@298569437aa1834eff5ab3cfb557931d713ca940 # v1.0.1
     permissions:
       contents: read
       packages: write
     with:
       image-name: "nexus-user"
-      npm-token: false
 
   # The VPS pulls exactly this digest and builds nothing (TKT-139); release.conf
   # says how it migrates and smoke-tests, and a failed smoke test rolls back.
   deploy:
     needs: image
-    uses: JanikGeist/nexus-packages/.github/workflows/deploy.yml@68f466342fcdb7b2843a54ae2d79c8acfcea339a # v0.18.0
+    uses: JanikGeist/nexus-packages/.github/workflows/deploy.yml@298569437aa1834eff5ab3cfb557931d713ca940 # v1.0.1
     permissions:
       packages: read
     with:
