@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format is based on
 
 - Updated Doctrine (DBAL 4.6, ORM 3.8), php-jwt, php-amqplib and PHPUnit
 
+### Fixed
+
+- Avatar images are sent with their own content type (`image/png`, `image/jpeg`, …) instead of `application/json`
+
 ## [2.2.1] - 2027-01-01
 
 ### Changed
