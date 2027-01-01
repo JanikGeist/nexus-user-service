@@ -1,4 +1,4 @@
-FROM composer:2.7 AS vendor
+FROM composer:2.11 AS vendor
 WORKDIR /app
 
 # Install PHP dependencies without running scripts to avoid needing build-time secrets.
@@ -11,7 +11,7 @@ RUN composer install --no-dev --no-scripts --prefer-dist --no-progress --no-inte
 COPY . .
 RUN composer dump-autoload --optimize
 
-FROM php:8.3-fpm-alpine
+FROM php:8.6-fpm-alpine
 WORKDIR /var/www/html
 
 # Install system packages and PHP extensions required by Symfony and Doctrine
