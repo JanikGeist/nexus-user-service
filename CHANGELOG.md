@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.2.1] - 2027-01-01
+
 ### Changed
 
 - CI pins the shared workflows to nexus-packages v1.0.1, which no longer needs a registry token; the image build drops the `npm-token` input (TKT-138)
@@ -165,7 +167,8 @@ All notable changes to this project are documented here. The format is based on
 - Use git reset --hard on deploy to avoid untracked file conflicts
 - Force-recreate containers on deploy to pick up new image
 
-[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.2.0...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.2...v2.2.0
 [2.1.2]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.1...v2.1.2
 [2.1.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.0...v2.1.1
