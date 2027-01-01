@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Updated Doctrine (DBAL 4.6, ORM 3.8), php-jwt, php-amqplib and PHPUnit
+
 ## [2.2.1] - 2027-01-01
 
 ### Changed
