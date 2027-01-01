@@ -10,6 +10,10 @@ All notable changes to this project are documented here. The format is based on
 
 - CI pins the shared workflows to nexus-packages v1.0.1, which no longer needs a registry token; the image build drops the `npm-token` input (TKT-138)
 
+### Security
+
+- Symfony 7.4.28 and phpseclib with the fixes for the advisories published in December 2026, among them crafted multipart requests that could make an upload point to another file on the server (CVE-2026-149603)
+
 ## [2.2.0] - 2026-12-04
 
 ### Changed
