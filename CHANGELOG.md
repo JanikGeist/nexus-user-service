@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Runs and is tested on PHP 8.6 (before: 8.3) and builds with Composer 2.11
+
 ## [2.2.2] - 2027-01-02
 
 ### Changed

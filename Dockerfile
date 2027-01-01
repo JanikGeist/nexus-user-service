@@ -1,4 +1,4 @@
-FROM composer:2.7 AS vendor
+FROM composer:2.11 AS vendor
 WORKDIR /app
 
 # Install PHP dependencies without running scripts to avoid needing build-time secrets.
@@ -11,14 +11,17 @@ RUN composer install --no-dev --no-scripts --prefer-dist --no-progress --no-inte
 COPY . .
 RUN composer dump-autoload --optimize
 
-FROM php:8.3-fpm-alpine
+FROM php:8.6-fpm-alpine
 WORKDIR /var/www/html
 
 # Install system packages and PHP extensions required by Symfony and Doctrine
 # sockets (for php-amqplib) needs the kernel headers to compile; they are removed afterwards.
-RUN apk add --no-cache icu-dev oniguruma-dev libzip-dev \
+# Since 8.6 the image comes without mbstring; its regex functions (mb_ereg*) are deprecated
+# and unused here, so Oniguruma isn't needed. OPcache is part of PHP since 8.5.
+RUN apk add --no-cache icu-dev libzip-dev \
     && apk add --no-cache --virtual .sockets-build-deps linux-headers \
-    && docker-php-ext-install intl pdo_mysql opcache zip sockets \
+    && docker-php-ext-configure mbstring --disable-mbregex \
+    && docker-php-ext-install intl mbstring pdo_mysql zip sockets \
     && apk del .sockets-build-deps
 
 # Production PHP and PHP-FPM settings: OPcache without timestamp checks plus
