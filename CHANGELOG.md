@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [2.2.2] - 2027-01-02
+
 ### Changed
 
 - Updated Doctrine (DBAL 4.6, ORM 3.8), php-jwt, php-amqplib and PHPUnit
@@ -175,7 +177,8 @@ All notable changes to this project are documented here. The format is based on
 - Use git reset --hard on deploy to avoid untracked file conflicts
 - Force-recreate containers on deploy to pick up new image
 
-[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.2.1...HEAD
+[Unreleased]: https://github.com/JanikGeist/nexus-user-service/compare/v2.2.2...HEAD
+[2.2.2]: https://github.com/JanikGeist/nexus-user-service/compare/v2.2.1...v2.2.2
 [2.2.1]: https://github.com/JanikGeist/nexus-user-service/compare/v2.2.0...v2.2.1
 [2.2.0]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.2...v2.2.0
 [2.1.2]: https://github.com/JanikGeist/nexus-user-service/compare/v2.1.1...v2.1.2
